@@ -1,23 +1,25 @@
-.PHONY: install dev-api dev-web lint test check build
+.PHONY: dev install data start check build dev-api dev-web
+
+dev:        ## install what's missing, prepare data, run API + web
+	./dev.sh
 
 install:
-	cd backend && uv sync
-	cd frontend && npm ci
+	./dev.sh setup
+
+data:
+	./dev.sh data
+
+start:
+	./dev.sh start
+
+check:
+	./dev.sh check
+
+build:
+	cd frontend && npm run build
 
 dev-api:
 	cd backend && uv run uvicorn app.main:app --reload --port 8000
 
 dev-web:
 	cd frontend && npm run dev
-
-lint:
-	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app
-	cd frontend && npm run lint && npm run typecheck
-
-test:
-	cd backend && uv run pytest
-
-check: lint test
-
-build:
-	cd frontend && npm run build

@@ -1,0 +1,235 @@
+"use client";
+
+import {
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  createChart,
+  type IChartApi,
+  type IPriceLine,
+  type ISeriesApi,
+  type Time,
+} from "lightweight-charts";
+import { useEffect, useRef } from "react";
+
+import { price } from "@/lib/format";
+import type { DayDetail, Skip, Zone } from "@/lib/types";
+
+import { type Layers, type Palette, StrategyOverlay } from "./overlay";
+
+let probe: CanvasRenderingContext2D | null = null;
+
+/** Resolve any CSS color (theme tokens are oklch) to rgba(), which every canvas/chart parser accepts. */
+function toRgba(color: string): string {
+  probe ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!probe || !color) return color;
+  probe.clearRect(0, 0, 1, 1);
+  probe.fillStyle = "#000";
+  probe.fillStyle = color;
+  probe.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
+  return `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
+}
+
+function readPalette(): Palette {
+  const s = getComputedStyle(document.documentElement);
+  const v = (n: string) => toRgba(s.getPropertyValue(n).trim());
+  return {
+    fg: v("--foreground"),
+    muted: v("--muted-foreground"),
+    panel: v("--card"),
+    line: v("--border"),
+    level: v("--level"),
+    anchor: v("--anchor"),
+    zone: v("--zone"),
+    zoneEdge: v("--zone-edge"),
+    up: v("--up"),
+    down: v("--down"),
+    eod: v("--eod"),
+  };
+}
+
+function chartTheme(c: Palette) {
+  return {
+    layout: {
+      background: { type: ColorType.Solid, color: c.panel },
+      textColor: c.muted,
+      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      fontSize: 11,
+      attributionLogo: false,
+    },
+    grid: { vertLines: { visible: false }, horzLines: { color: c.line } },
+    rightPriceScale: { borderColor: c.line },
+    timeScale: { borderColor: c.line },
+  };
+}
+
+export type Focus = { from: number; to: number; key: number } | { fit: true; key: number } | null;
+
+type Props = {
+  detail: DayDetail;
+  skips: Skip[];
+  zones: Zone[];
+  selected: number | null;
+  selectedSkip: number | null;
+  layers: Layers;
+  onSelect: (i: number | null) => void;
+  focus: Focus;
+};
+
+export function StrategyChart({ detail, skips, zones, selected, selectedSkip, layers, onSelect, focus }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const ohlc = useRef<HTMLDivElement>(null);
+  const chart = useRef<IChartApi | null>(null);
+  const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const overlay = useRef<StrategyOverlay | null>(null);
+  const axisLines = useRef<IPriceLine[]>([]);
+  const tradesRef = useRef(detail.trades);
+  const anchorRef = useRef<number | null>(null);
+  const onSelectRef = useRef(onSelect);
+
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
+
+  // create once
+  useEffect(() => {
+    if (!box.current) return;
+    const c = readPalette();
+    const ch = createChart(box.current, {
+      ...chartTheme(c),
+      autoSize: true,
+      crosshair: { mode: CrosshairMode.Normal },
+      timeScale: { borderColor: c.line, timeVisible: true, secondsVisible: false, rightOffset: 4 },
+      localization: { priceFormatter: price },
+    });
+    const s = ch.addSeries(CandlestickSeries, {
+      upColor: c.up,
+      downColor: c.down,
+      wickUpColor: c.up,
+      wickDownColor: c.down,
+      borderVisible: false,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    const ov = new StrategyOverlay({
+      anchor: null,
+      anchorSource: null,
+      levels: [],
+      trigger: 15,
+      trades: [],
+      skips: [],
+      zones: [],
+      selectedSkip: null,
+      openTimes: null,
+      selected: null,
+      layers: { zones: true, paths: true, labels: true, skips: true, sr: true },
+      colors: c,
+    });
+    s.attachPrimitive(ov);
+
+    ch.subscribeCrosshairMove((param) => {
+      const el = ohlc.current;
+      if (!el) return;
+      const bar = (param.time !== undefined ? param.seriesData.get(s) : undefined) as
+        | { open: number; high: number; low: number; close: number }
+        | undefined;
+      if (!bar || bar.open === undefined) {
+        el.textContent = "";
+        return;
+      }
+      const t = new Date((param.time as number) * 1000).toISOString().slice(11, 16);
+      el.textContent = `${t}  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
+    });
+
+    ch.subscribeClick((param) => {
+      if (param.time === undefined) return onSelectRef.current(null);
+      const t = param.time as number;
+      const trades = tradesRef.current;
+      let best: number | null = null;
+      trades.forEach((tr, i) => {
+        if (t >= tr.entry_time && t <= tr.exit_time) best = i;
+      });
+      onSelectRef.current(best);
+    });
+
+    // next-themes flips the `dark` class on <html>; repaint the canvas when it does
+    const themeObserver = new MutationObserver(() => restyle());
+    const restyle = () => {
+      const p = readPalette();
+      ch.applyOptions(chartTheme(p));
+      s.applyOptions({ upColor: p.up, downColor: p.down, wickUpColor: p.up, wickDownColor: p.down });
+      ov.update({ colors: p });
+      axisLines.current.forEach((l) =>
+        l.applyOptions({ color: l.options().price === anchorRef.current ? p.anchor : p.level }),
+      );
+    };
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+    chart.current = ch;
+    series.current = s;
+    overlay.current = ov;
+    return () => {
+      themeObserver.disconnect();
+      ch.remove();
+      chart.current = null;
+    };
+  }, []);
+
+  // load a day
+  useEffect(() => {
+    const s = series.current;
+    const ch = chart.current;
+    const ov = overlay.current;
+    if (!s || !ch || !ov) return;
+    tradesRef.current = detail.trades;
+    anchorRef.current = detail.anchor;
+    s.setData(detail.bars.map((b) => ({ ...b, time: b.time as Time })));
+
+    axisLines.current.forEach((l) => s.removePriceLine(l));
+    const c = readPalette();
+    axisLines.current = detail.levels.map((L) =>
+      s.createPriceLine({
+        price: L,
+        color: L === detail.anchor ? c.anchor : c.level,
+        lineVisible: false,
+        axisLabelVisible: true,
+        title: "",
+      }),
+    );
+
+    const b = detail.bars;
+    ov.update({
+      anchor: detail.anchor,
+      anchorSource: detail.anchor_source,
+      levels: detail.levels,
+      trigger: detail.rules.trigger,
+      trades: detail.trades,
+      openTimes: b.length >= 2 ? [b[0].time, b[1].time] : null,
+    });
+    ch.timeScale().fitContent();
+  }, [detail]);
+
+  useEffect(() => {
+    overlay.current?.update({ selected, selectedSkip, layers, skips, zones });
+  }, [selected, selectedSkip, layers, skips, zones]);
+
+  // zoom when the list asks for it
+  useEffect(() => {
+    const ch = chart.current;
+    if (!ch || !focus) return;
+    if ("fit" in focus) ch.timeScale().fitContent();
+    else ch.timeScale().setVisibleRange({ from: focus.from as Time, to: focus.to as Time });
+  }, [focus]);
+
+  return (
+    <div className="relative">
+      <div
+        ref={ohlc}
+        aria-hidden
+        className="pointer-events-none absolute top-2 left-3 z-10 font-mono text-[11px] text-muted-foreground tabular-nums"
+      />
+      <div ref={box} className="h-[min(70vh,640px)] min-h-[380px] w-full" role="img" aria-label="NIFTY 1-minute candles with strategy levels and trades" />
+    </div>
+  );
+}

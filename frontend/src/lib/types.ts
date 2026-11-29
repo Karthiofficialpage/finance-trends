@@ -1,0 +1,91 @@
+export type Color = "green" | "red" | "doji";
+export type Side = "up" | "down";
+export type Outcome = "target" | "failed" | "eod";
+
+export type Bar = { time: number; open: number; high: number; low: number; close: number };
+
+export type Trade = {
+  side: Side;
+  level: number;
+  target: number;
+  entry_time: number;
+  entry_price: number;
+  trigger_distance: number;
+  exit_time: number;
+  exit_price: number;
+  outcome: Outcome;
+  points: number;
+  minutes: number;
+  rule: string;
+};
+
+export type Zone = {
+  kind: "resistance" | "support";
+  top: number;
+  bottom: number;
+  start: number;
+  end: number;
+  end_reason: "open" | "third" | "broken";
+  occurrences: { time: number; price: number; n: number }[];
+};
+
+export type Skip = {
+  side: Side;
+  level: number;
+  time: number;
+  price: number;
+  trigger_distance: number;
+  rule: string;
+  reason: string;
+};
+
+export type DaySummary = {
+  date: string;
+  combo: [Color, Color] | null;
+  trades: number;
+  right: number;
+  wrong: number;
+  eod: number;
+  skipped: number;
+  skipped_by_rule: Record<string, number>;
+  net_points: number;
+  win_rate: number | null;
+};
+
+export type DayDetail = {
+  ruleset: string;
+  summary: DaySummary;
+  anchor: number | null;
+  anchor_source: string | null;
+  note: string | null;
+  rules: { grid: number; trigger: number; max_trigger_distance: number | null };
+  levels: number[];
+  bars: Bar[];
+  trades: Trade[];
+  skipped: Skip[];
+  zones: Zone[];
+  prev_date: string | null;
+  next_date: string | null;
+};
+
+export type DaysIndex = { first: string | null; last: string | null; count: number; days: string[] };
+
+export type MonthSummary = {
+  ruleset: string;
+  month: string;
+  days: DaySummary[];
+  trades: number;
+  right: number;
+  wrong: number;
+  eod: number;
+  skipped: number;
+  net_points: number;
+};
+
+export type RuleSet = { id: string; name: string; description: string; rule_ids: string[]; is_default: boolean; tracks_zones: boolean };
+
+export type Rule = { id: string; title: string; detail: string; added: string; note: string | null; rulesets: string[] };
+
+export type RuleCategory = { id: string; name: string; summary: string; rules: Rule[] };
+
+export type RuleBook = { engine: string; default_ruleset: string; rulesets: RuleSet[]; categories: RuleCategory[] };

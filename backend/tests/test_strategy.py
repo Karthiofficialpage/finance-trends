@@ -1,0 +1,216 @@
+import pandas as pd
+import pytest
+
+from app.ml.strategy import RULESETS, Color, Outcome, Side, opening_anchor, run_day
+
+
+def _day(rows: list[tuple[float, float, float, float]]) -> pd.DataFrame:
+    idx = pd.date_range("2026-11-02 09:15", periods=len(rows), freq="1min")
+    return pd.DataFrame(rows, index=idx, columns=["open", "high", "low", "close"])
+
+
+@pytest.mark.parametrize(
+    ("c1", "c2", "anchor", "src"),
+    [
+        ((100, 101, 90, 92), (92, 95, 91, 94), 90, "Red Low"),  # red -> green
+        ((90, 101, 89, 100), (100, 100, 95, 96), 101, "Green High"),  # green -> red
+        ((90, 101, 89, 100), (100, 104, 99, 103), 89, "Green Low"),  # green -> green
+        ((100, 101, 90, 92), (92, 93, 85, 86), 101, "Red High"),  # red -> red
+    ],
+)
+def test_opening_anchor_table(c1: tuple[float, ...], c2: tuple[float, ...], anchor: float, src: str) -> None:
+    bars = _day([c1, c2])
+    res = opening_anchor(bars.iloc[0], bars.iloc[1])
+    assert res is not None
+    assert res[1:] == (anchor, src)
+
+
+def test_doji_opening_has_no_anchor() -> None:
+    bars = _day([(100, 101, 99, 100), (100, 102, 99, 101)])
+    assert opening_anchor(bars.iloc[0], bars.iloc[1]) is None
+
+
+def test_down_trade_hits_target() -> None:
+    # anchor 90 (red->green) -> levels ... 40, 90, 140
+    res = run_day(
+        _day(
+            [
+                (100, 101, 90, 92),
+                (92, 95, 91, 94),
+                (80, 81, 79, 80),  # green? no: open==close-ish; flat bar, no signal
+                (80, 80, 73, 74),  # red close 74 crosses 90-15=75 -> DOWN, target 40
+                (74, 74, 39, 45),  # touches 40 -> target
+            ]
+        )
+    )
+    assert res is not None
+    assert res.combo == (Color.RED, Color.GREEN)
+    (t,) = res.trades
+    assert (t.side, t.level, t.target, t.outcome) == (Side.DOWN, 90, 40, Outcome.TARGET)
+    assert t.points == 34
+
+
+def test_down_trade_fails_on_close_back_above_level() -> None:
+    res = run_day(
+        _day(
+            [
+                (100, 101, 90, 92),
+                (92, 95, 91, 94),
+                (80, 80, 73, 74),  # DOWN at level 90
+                (74, 92, 70, 91),  # closes above 90 -> failed
+            ]
+        )
+    )
+    assert res is not None
+    (t,) = res.trades
+    assert t.outcome is Outcome.FAILED
+    assert t.points == -17
+
+
+def test_up_trade_and_eod() -> None:
+    # anchor 89 (green->green) -> levels 89, 139
+    res = run_day(
+        _day(
+            [
+                (90, 101, 89, 100),
+                (100, 104, 99, 103),
+                (103, 105, 102, 104),  # green close 104 crosses 89+15 -> UP, target 139
+                (104, 120, 103, 118),
+            ]
+        )
+    )
+    assert res is not None
+    (t,) = res.trades
+    assert (t.side, t.level, t.target, t.outcome) == (Side.UP, 89, 139, Outcome.EOD)
+    assert t.points == 14
+
+
+def _big_down_day() -> pd.DataFrame:
+    # anchor 90 (red->green). 09:17 red closes 65 = 25 pts below level 90 -> too big for E2.
+    return _day(
+        [
+            (100, 101, 90, 92),
+            (92, 95, 91, 94),
+            (80, 80, 64, 65),
+            (65, 66, 39, 45),
+        ]
+    )
+
+
+def test_e2_skips_close_more_than_20_past_level() -> None:
+    res = run_day(_big_down_day(), RULESETS["v2"])
+    assert res is not None
+    assert res.trades == []
+    (s,) = res.skipped
+    assert (s.rule, s.side, s.level, s.trigger_distance) == ("E2", Side.DOWN, 90, 25)
+
+
+def test_v1_takes_the_same_big_close() -> None:
+    res = run_day(_big_down_day(), RULESETS["v1"])
+    assert res is not None
+    (t,) = res.trades
+    assert t.outcome is Outcome.TARGET
+    assert res.skipped == []
+
+
+def test_e2_allows_exactly_20() -> None:
+    res = run_day(
+        _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 69, 70), (70, 70, 39, 45)]), RULESETS["v2"]
+    )
+    assert res is not None
+    (t,) = res.trades
+    assert t.trigger_distance == 20
+
+
+def test_e3_skips_signal_while_trade_open() -> None:
+    # anchor 89 (green->green): UP at 104 (level 89, target 139); 09:18 green crosses 89+15 again
+    # after dipping (close 103 stays above 89, so the trade is still open) -> E3 skip.
+    res = run_day(
+        _day(
+            [
+                (90, 101, 89, 100),
+                (100, 104, 99, 103),
+                (103, 105, 102, 104),
+                (104, 104, 95, 96),
+                (96, 106, 95, 105),
+            ]
+        ),
+        RULESETS["v2"],
+    )
+    assert res is not None
+    assert len(res.trades) == 1
+    assert [s.rule for s in res.skipped] == ["E3"]
+
+
+# --- R1-R5: resistance/support at the 15-point lines ----------------------------------------
+# anchor 90 (red->green): level 90's +15 line is 105 (resistance), its -15 line is 75 (support).
+OPEN = [(100, 101, 90, 92), (92, 95, 91, 94)]
+AWAY = (95, 98, 94, 96)  # fully below 105
+PUSH = (96, 110, 95, 102)  # pushes 5 pts past 105, closes below it
+PUSH2 = (96, 107, 95, 100)  # same range (past 105), a lower high
+DROP = (102, 103, 96, 97)  # next candle closes > 5 below the high -> rejected
+
+
+def _v3(rows: list[tuple[float, float, float, float]], rs: str = "v3"):  # type: ignore[no-untyped-def]
+    res = run_day(_day([*OPEN, *rows]), RULESETS[rs])
+    assert res is not None
+    return res
+
+
+def test_r1_single_occurrence_is_not_a_zone() -> None:
+    assert _v3([AWAY, PUSH, DROP, AWAY]).zones == []
+
+
+def test_r2_same_line_with_different_highs_confirms() -> None:
+    res = _v3([AWAY, PUSH, DROP, AWAY, PUSH2, DROP, AWAY])
+    (z,) = res.zones
+    assert (z.kind, z.bottom, z.top) == ("resistance", 105, 110)
+    assert [(o.price, o.n) for o in z.occurrences] == [(110, 1), (107, 2)]
+
+
+def test_r2_needs_price_back_below_the_line_between() -> None:
+    stays_up = (102, 106, 96, 104)  # high 106 still past 105
+    assert _v3([AWAY, PUSH, stays_up, PUSH2, DROP, AWAY]).zones == []
+
+
+def test_r1_too_far_past_the_line_is_not_this_range() -> None:
+    far = (96, 130, 95, 100)  # 25 pts past 105
+    assert _v3([AWAY, far, DROP, AWAY, far, DROP, AWAY]).zones == []
+
+
+def test_r4_third_occurrence_bets_down() -> None:
+    fall = (102, 102, 50, 55)
+    res = _v3([AWAY, PUSH, DROP, AWAY, PUSH2, DROP, AWAY, PUSH, fall])
+    (t,) = [t for t in res.trades if t.rule == "R4"]
+    assert (t.side, t.entry_price, t.level, t.target, t.outcome) == (Side.DOWN, 102, 110, 52, Outcome.TARGET)
+    (z,) = res.zones
+    assert [o.n for o in z.occurrences] == [1, 2, 3]
+    assert z.end_reason == "third"
+
+
+def test_r4_wrong_when_close_above_highest_high() -> None:
+    res = _v3([AWAY, PUSH, DROP, AWAY, PUSH2, DROP, AWAY, PUSH, (102, 112, 101, 111)])
+    (t,) = [t for t in res.trades if t.rule == "R4"]
+    assert t.outcome is Outcome.FAILED
+
+
+def test_r5_close_above_highest_high_breaks() -> None:
+    res = _v3([AWAY, PUSH, DROP, AWAY, PUSH2, DROP, AWAY, (96, 113, 96, 112), AWAY, PUSH, DROP])
+    # the old zone is broken; the count starts over, so the later rejections build a fresh zone
+    assert [z.end_reason for z in res.zones] == ["broken", "open"]
+    assert [len(z.occurrences) for z in res.zones] == [2, 2]
+    assert [t for t in res.trades if t.rule == "R4"] == []
+
+
+def test_support_is_the_mirror() -> None:
+    away = (85, 86, 82, 84)  # fully above 75
+    push = (84, 85, 70, 78)  # pushes 5 pts below 75, closes above it
+    bounce = (78, 84, 77, 83)  # next closes > 5 above the low
+    rise = (78, 130, 78, 128)
+    res = _v3([away, push, bounce, away, push, bounce, away, push, rise])
+    (t,) = [t for t in res.trades if t.rule == "R4"]
+    assert (t.side, t.entry_price, t.level, t.target, t.outcome) == (Side.UP, 78, 70, 128, Outcome.TARGET)
+
+
+def test_v2_ignores_zones() -> None:
+    assert _v3([AWAY, PUSH, DROP, AWAY, PUSH2, DROP, AWAY, PUSH], rs="v2").zones == []
