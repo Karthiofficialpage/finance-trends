@@ -1,0 +1,39 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Env files (examples are committed)
+.env
+.env.*
+!.env.example
+
+# Legacy scripts + raw datasets (kept locally, never committed)
+.project-docs/old/
+
+# Data and trained artifacts
+*.csv
+*.parquet
+*.joblib
+backend/data/*
+!backend/data/.gitkeep
+backend/artifacts/*
+!backend/artifacts/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
