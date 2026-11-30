@@ -1,5 +1,5 @@
 /** Settings and messages shared by the popup, the bridge (isolated world) and the page script. */
-import { DEFAULT_RULESET, RULESETS } from "./core/strategy";
+import { DEFAULT_RULESET, RULESETS } from "@trend/core/strategy";
 
 export type Layers = {
   levels: boolean; // starting line, 50-pt levels, ±15 trigger bands

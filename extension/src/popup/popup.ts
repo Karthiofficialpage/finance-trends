@@ -1,4 +1,4 @@
-import { RULESETS } from "../core/strategy";
+import { RULESETS } from "@trend/core/strategy";
 import { normalizeSettings, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;

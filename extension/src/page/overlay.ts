@@ -3,8 +3,8 @@
  * or saved layout; it only paints. Same visual language as the web app's overlay
  * (frontend/src/components/strategy/overlay.ts).
  */
-import { GRID, TRIGGER } from "../core/strategy";
-import { triggerDistance, type Bar, type DayResult, type OpenTrade } from "../core/types";
+import { GRID, TRIGGER } from "@trend/core/strategy";
+import { triggerDistance, type Bar, type DayResult, type OpenTrade } from "@trend/core/types";
 import type { Layers } from "../shared";
 import type { TvChart } from "./tv";
 

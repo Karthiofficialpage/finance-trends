@@ -4,10 +4,10 @@
  * repaint the overlay when anything moved, and raise alerts for what is new.
  * Settings arrive from the bridge content script; notifications go out through it.
  */
-import { AlertTracker, collectAlerts, type Alert } from "../core/alerts";
-import { istClock, istDate, pickSession } from "../core/session";
-import { levelsFor, openingAnchor, RULESETS, runDay } from "../core/strategy";
-import { points, type DayResult } from "../core/types";
+import { AlertTracker, collectAlerts, type Alert } from "@trend/core/alerts";
+import { istClock, istDate, pickSession } from "@trend/core/session";
+import { levelsFor, openingAnchor, RULESETS, runDay } from "@trend/core/strategy";
+import { points, type DayResult } from "@trend/core/types";
 import { DEFAULT_SETTINGS, normalizeSettings, SOURCE, type PageMessage, type Settings, type Status } from "../shared";
 import { AlertCards, chime } from "./alerts-ui";
 import { Overlay, type Scene } from "./overlay";

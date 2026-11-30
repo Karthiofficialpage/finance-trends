@@ -24,6 +24,8 @@ const options = {
   },
   outdir: dist,
   bundle: true,
+  // the strategy + alert core is shared with the web app
+  alias: { "@trend/core": join(root, "../frontend/src/lib/trend-core") },
   format: "iife",
   target: "chrome120",
   legalComments: "none",

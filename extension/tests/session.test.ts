@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { istClock, pickSession } from "../src/core/session";
-import type { Bar } from "../src/core/types";
+import { istClock, pickSession } from "@trend/core/session";
+import type { Bar } from "@trend/core/types";
 
 // 2026-11-30 09:15 IST = 03:45 UTC
 const OPEN = Date.UTC(2026, 10, 30, 3, 45) / 1000;

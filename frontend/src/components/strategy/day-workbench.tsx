@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, ScanIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, PlayIcon, ScanIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 
@@ -13,9 +13,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { OUTCOME_LABEL, hhmm, price, signed, tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { canReplay } from "@/lib/replay";
 import type { DayDetail, Outcome, Side } from "@/lib/types";
 
 import type { Layers } from "./overlay";
+import { AlertStack, ReplayBar, ReplayStatus, useReplay } from "./replay";
 import { type Focus, StrategyChart } from "./strategy-chart";
 
 const OUTCOME_BADGE: Record<Outcome, string> = {
@@ -51,7 +53,10 @@ function SideCell({ side }: { side: Side }) {
   );
 }
 
-export function DayWorkbench({ detail }: { detail: DayDetail }) {
+export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
+  const replay = useReplay(full);
+  // in replay everything below shows only what was known after the current candle
+  const detail = replay.frame?.detail ?? full;
   const skipRules = useMemo(() => Object.keys(detail.summary.skipped_by_rule).sort(), [detail]);
   const defaultFilter = skipRules[0] ?? "all";
 
@@ -61,10 +66,10 @@ export function DayWorkbench({ detail }: { detail: DayDetail }) {
   const layerList = detail.zones.length > 0 ? LAYERS : LAYERS.filter((l) => l.key !== "sr");
   const [focus, setFocus] = useState<Focus>(null);
   const [skipFilter, setSkipFilter] = useState(defaultFilter);
-  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}`);
+  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}/${replay.on}`);
 
   // reset per-day state when the day or rule set changes (state adjusted during render, no effect)
-  const key = `${detail.summary.date}/${detail.ruleset}`;
+  const key = `${detail.summary.date}/${detail.ruleset}/${replay.on}`;
   if (key !== dayKey) {
     setDayKey(key);
     setSelected(null);
@@ -137,20 +142,38 @@ export function DayWorkbench({ detail }: { detail: DayDetail }) {
               <ScanIcon />
               Fit day
             </Button>
+            {!replay.on && (
+              <Button
+                size="sm"
+                onClick={replay.start}
+                disabled={!canReplay(full.ruleset) || full.bars.length < 3}
+                title={canReplay(full.ruleset) ? "Play the day candle by candle, with live alerts" : "This rule set isn't in the replay engine yet"}
+              >
+                <PlayIcon />
+                Replay with alerts
+              </Button>
+            )}
           </CardAction>
         </CardHeader>
-        <StrategyChart
-          detail={detail}
-          skips={visibleSkips}
-          zones={detail.zones}
-          selected={selected}
-          selectedSkip={selectedSkip}
-          layers={layers}
-          onSelect={onChartSelect}
-          focus={focus}
-        />
+        {replay.on && <ReplayBar r={replay} />}
+        <div className="relative">
+          <AlertStack r={replay} />
+          <StrategyChart
+            open={replay.frame?.open ?? null}
+            detail={detail}
+            skips={visibleSkips}
+            zones={detail.zones}
+            selected={selected}
+            selectedSkip={selectedSkip}
+            layers={layers}
+            onSelect={onChartSelect}
+            focus={focus}
+          />
+        </div>
         <CardFooter className="min-h-12 border-t !py-3 text-sm" aria-live="polite">
-          {sel && selected !== null ? (
+          {replay.on && !sel && !skip ? (
+            <ReplayStatus r={replay} />
+          ) : sel && selected !== null ? (
             <p className="tabular-nums">
               <span className="font-semibold">#{selected + 1}</span>{" "}
               <span className={sel.side === "up" ? "text-up" : "text-down"}>{sel.side === "up" ? "UP" : "DOWN"}</span>{" "}

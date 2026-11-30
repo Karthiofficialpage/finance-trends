@@ -8,7 +8,7 @@
  *     mainSeries().priceScale()            priceToCoordinate(price, firstValue) -> y in the pane
  *     .chartWidget().paneWidgets()         pane DOM (canvasElement)
  */
-import type { Bar } from "../core/types";
+import type { Bar } from "@trend/core/types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;

@@ -11,6 +11,9 @@ It reads the candles that are already on your TradingView chart. It needs no API
 account, and it sends nothing anywhere. It only draws on a transparent layer above the chart, so your
 TradingView drawings and saved layouts are not touched.
 
+The same engine and alerts power **Replay with alerts** in the web app (`/strategy`), so you can practise
+on any past day exactly as the extension would have alerted you live.
+
 ## Install
 
 The one-click launcher (`Start Trend.command` on macOS, `Start Trend.bat` on Windows) builds the
@@ -74,11 +77,11 @@ How it behaves:
 
 | Path | What |
 |---|---|
-| `src/core/` | the strategy: a line-for-line TypeScript port of `backend/app/ml/strategy.py` and `zones.py` |
+| `../frontend/src/lib/trend-core/` | the strategy and alert engine, shared with the web app's replay (imported as `@trend/core`): a line-for-line TypeScript port of `backend/app/ml/strategy.py` and `zones.py` |
 | `src/page/tv.ts` | the only file that touches TradingView's internal (undocumented) chart objects |
 | `src/page/main.ts` | page script: reads candles every second, runs the rules, repaints |
 | `src/page/overlay.ts`, `panel.ts` | the canvas overlay and the info card |
-| `src/core/alerts.ts` | which alerts a result contains, and which ones are new (tested by replaying real days minute by minute) |
+| `…/trend-core/alerts.ts` | which alerts a result contains, and which ones are new (tested by replaying real days minute by minute) |
 | `src/page/alerts-ui.ts` | the alert cards and the chime |
 | `src/background.ts` | service worker that shows the desktop notifications |
 | `src/content/bridge.ts` | passes settings from `chrome.storage` to the page, status back to the popup |
@@ -93,7 +96,8 @@ and that file is the place to fix it.
 The rules exist twice: in Python (the web app) and in TypeScript (here). After changing a rule or
 adding a rule set:
 
-1. Make the same change in `src/core/` (and add the rule set to `RULESETS` in `strategy.ts`).
+1. Make the same change in `frontend/src/lib/trend-core/` (and add the rule set to `RULESETS` in
+   `strategy.ts`). The web app's replay and this extension both pick it up.
 2. Regenerate the fixture and run the parity test:
 
    ```bash

@@ -5,6 +5,7 @@ import type {
   SeriesAttachedParameter,
   Time,
 } from "lightweight-charts";
+import type { OpenTrade } from "@/lib/replay";
 import type { Skip, Trade, Zone } from "@/lib/types";
 
 type CanvasRenderingTarget2D = Parameters<IPrimitivePaneRenderer["draw"]>[0];
@@ -34,6 +35,8 @@ export type OverlayState = {
   skips: Skip[];
   zones: Zone[];
   selectedSkip: number | null;
+  /** replay: a trade still running at the last closed candle */
+  open?: OpenTrade | null;
   openTimes: [number, number] | null;
   selected: number | null;
   layers: Layers;
@@ -209,8 +212,9 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
     const { trades, skips, zones, selected, selectedSkip, layers, colors: c } = this.s;
     const tone = { target: c.up, failed: c.down, eod: c.eod } as const;
 
-    target.useMediaCoordinateSpace(({ context: ctx }) => {
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const placed: Rect[] = [];
+      if (this.s.open && layers.paths) this.drawOpen(ctx, this.s.open, mediaSize.width, placed);
       trades.forEach((t, i) => {
         const xE = this.x(t.entry_time);
         const xX = this.x(t.exit_time);
@@ -378,5 +382,45 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         ctx.globalAlpha = 1;
       });
     });
+  }
+
+  /** A running trade: target and stop lines run to the right edge so they stay in view. */
+  private drawOpen(ctx: CanvasRenderingContext2D, t: OpenTrade, W: number, placed: Rect[]) {
+    const c = this.s.colors;
+    const xe = this.x(t.entry_time);
+    const ye = this.y(t.entry_price);
+    const yt = this.y(t.target);
+    const yl = this.y(t.level);
+    if (xe === null || xe === undefined || ye === null || yt === null || yl === null) return;
+    const col = t.side === "up" ? c.up : c.down;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    for (const [y, color] of [
+      [yt, c.up],
+      [yl, c.down],
+    ] as const) {
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(xe, Math.round(y) + 0.5);
+      ctx.lineTo(W, Math.round(y) + 0.5);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = col;
+    ctx.strokeStyle = c.panel;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(xe, ye, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (!this.s.layers.labels) return;
+    ctx.font = `600 ${FONT}`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = c.up;
+    ctx.fillText(`TARGET ${fmt(t.target)}`, W - 8, yt - 3);
+    ctx.fillStyle = c.down;
+    ctx.fillText(`STOP ${fmt(t.level)} (close ${t.side === "down" ? "above" : "below"})`, W - 8, yl - 3);
+    pill(ctx, placed, `${t.side === "up" ? "▲" : "▼"} OPEN ${t.rule}`, xe, ye, t.side === "up" ? -1 : 1, c.fg, c.panel, col);
   }
 }

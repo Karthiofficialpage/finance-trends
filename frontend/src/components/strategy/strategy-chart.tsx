@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef } from "react";
 
 import { price } from "@/lib/format";
+import type { OpenTrade } from "@/lib/replay";
 import type { DayDetail, Skip, Zone } from "@/lib/types";
 
 import { type Layers, type Palette, StrategyOverlay } from "./overlay";
@@ -68,6 +69,8 @@ export type Focus = { from: number; to: number; key: number } | { fit: true; key
 
 type Props = {
   detail: DayDetail;
+  /** replay: a trade still running at the last closed candle */
+  open?: OpenTrade | null;
   skips: Skip[];
   zones: Zone[];
   selected: number | null;
@@ -77,7 +80,7 @@ type Props = {
   focus: Focus;
 };
 
-export function StrategyChart({ detail, skips, zones, selected, selectedSkip, layers, onSelect, focus }: Props) {
+export function StrategyChart({ detail, open = null, skips, zones, selected, selectedSkip, layers, onSelect, focus }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const ohlc = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -87,6 +90,7 @@ export function StrategyChart({ detail, skips, zones, selected, selectedSkip, la
   const tradesRef = useRef(detail.trades);
   const anchorRef = useRef<number | null>(null);
   const onSelectRef = useRef(onSelect);
+  const loaded = useRef<{ key: string; count: number; last: number | null }>({ key: "", count: 0, last: null });
 
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -184,7 +188,17 @@ export function StrategyChart({ detail, skips, zones, selected, selectedSkip, la
     if (!s || !ch || !ov) return;
     tradesRef.current = detail.trades;
     anchorRef.current = detail.anchor;
-    s.setData(detail.bars.map((b) => ({ ...b, time: b.time as Time })));
+    // Replay adds one candle at a time: append it (the chart scrolls like a live feed) instead of
+    // reloading the day, which would reset the zoom. Anything else is a full reload.
+    const key = `${detail.summary.date}/${detail.ruleset}`;
+    const prev = loaded.current;
+    const bars = detail.bars;
+    const appended =
+      prev.key === key && bars.length === prev.count + 1 && (prev.count === 0 || bars[prev.count - 1].time === prev.last);
+    if (appended) s.update({ ...bars[bars.length - 1], time: bars[bars.length - 1].time as Time });
+    else s.setData(bars.map((b) => ({ ...b, time: b.time as Time })));
+    const newDay = prev.key !== key || bars.length < 3 || (!appended && bars.length !== prev.count);
+    loaded.current = { key, count: bars.length, last: bars.length ? bars[bars.length - 1].time : null };
 
     axisLines.current.forEach((l) => s.removePriceLine(l));
     const c = readPalette();
@@ -207,12 +221,17 @@ export function StrategyChart({ detail, skips, zones, selected, selectedSkip, la
       trades: detail.trades,
       openTimes: b.length >= 2 ? [b[0].time, b[1].time] : null,
     });
-    ch.timeScale().fitContent();
+    if (newDay) {
+      // a replay starting from 09:15: leave room for the first 90 minutes instead of zooming into
+      // two candles; the chart then scrolls along like a live feed
+      if (bars.length < 90) ch.timeScale().setVisibleLogicalRange({ from: -2, to: 90 });
+      else ch.timeScale().fitContent();
+    }
   }, [detail]);
 
   useEffect(() => {
-    overlay.current?.update({ selected, selectedSkip, layers, skips, zones });
-  }, [selected, selectedSkip, layers, skips, zones]);
+    overlay.current?.update({ selected, selectedSkip, layers, skips, zones, open });
+  }, [selected, selectedSkip, layers, skips, zones, open]);
 
   // zoom when the list asks for it
   useEffect(() => {

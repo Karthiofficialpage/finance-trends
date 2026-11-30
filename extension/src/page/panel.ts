@@ -1,8 +1,8 @@
 /** A small card over the chart: rule set, state of the day, any open trade, and the day's tally. */
-import type { Alert } from "../core/alerts";
-import { istClock } from "../core/session";
-import { RULESETS } from "../core/strategy";
-import { points, type DayResult } from "../core/types";
+import type { Alert } from "@trend/core/alerts";
+import { istClock } from "@trend/core/session";
+import { RULESETS } from "@trend/core/strategy";
+import { points, type DayResult } from "@trend/core/types";
 
 const NUM = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt = (n: number) => NUM.format(n);
