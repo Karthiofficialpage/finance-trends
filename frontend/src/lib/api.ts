@@ -3,6 +3,7 @@ import "server-only";
 import { cacheLife } from "next/cache";
 
 import { env } from "./env";
+import { createLogger, isNextControlFlow } from "./logger";
 import type { DayDetail, DaysIndex, MonthSummary, RuleBook } from "./types";
 
 export type Health = {
@@ -21,11 +22,23 @@ export class ApiError extends Error {
   }
 }
 
+const log = createLogger("api");
+
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${env.apiUrl}/api/v1${path}`, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(10_000),
-  });
+  const start = performance.now();
+  const ms = () => Math.round(performance.now() - start);
+  let res: Response;
+  try {
+    res = await fetch(`${env.apiUrl}/api/v1${path}`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (err) {
+    if (!isNextControlFlow(err)) log.error(`GET ${path} unreachable`, { path, duration_ms: ms(), error: err });
+    throw err;
+  }
+  const level = res.ok ? "info" : res.status >= 500 ? "error" : "warn";
+  log[level](`GET ${path} ${res.status}`, { path, status: res.status, duration_ms: ms() });
   if (!res.ok) throw new ApiError(`GET ${path} failed: ${res.status}`, res.status);
   return (await res.json()) as T;
 }

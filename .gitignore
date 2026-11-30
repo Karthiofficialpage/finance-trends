@@ -41,3 +41,8 @@ node_modules/
 out/
 *.tsbuildinfo
 next-env.d.ts
+
+# One-click launcher: logs and shareable zips
+backend/logs/
+frontend/logs/
+dist/

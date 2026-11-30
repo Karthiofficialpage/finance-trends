@@ -77,10 +77,10 @@ start() {
   trap 'exit 0' INT TERM
   trap 'for p in $api_pid $web_pid; do kill_tree "$p"; done' EXIT
 
-  (cd "$BACKEND" && APP_CORS_ORIGINS="[\"http://localhost:$WEB_PORT\"]" \
+  (cd "$BACKEND" && APP_LOG_FORMAT=text APP_CORS_ORIGINS="[\"http://localhost:$WEB_PORT\"]" \
     uv run --quiet uvicorn app.main:app --reload --port "$API_PORT" 2>&1 | sed -u 's/^/[api] /') &
   api_pid=$!
-  (cd "$FRONTEND" && API_URL="http://localhost:$API_PORT" \
+  (cd "$FRONTEND" && LOG_FORMAT=text API_URL="http://localhost:$API_PORT" \
     npx next dev --port "$WEB_PORT" 2>&1 | sed -u 's/^/[web] /') &
   web_pid=$!
 

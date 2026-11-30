@@ -1,6 +1,5 @@
 """In-memory store of 1-minute bars, loaded once at startup from data/*.parquet."""
 
-import logging
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -8,9 +7,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from app.core.logging import get_logger
 from app.ml.strategy import DEFAULT_RULESET, RULESETS, DayResult, run_day
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 PATTERN = "nifty_1m_*.parquet"
 
@@ -39,7 +39,13 @@ class BarStore:
             return cls(empty.astype("float64"))
         bars = pd.concat(pd.read_parquet(f) for f in files)
         store = cls(bars)
-        logger.info("Loaded %s bars, %s days from %s files", f"{len(bars):,}", len(store.days), len(files))
+        logger.info(
+            "Loaded %s bars, %s days from %s files",
+            f"{len(bars):,}",
+            len(store.days),
+            len(files),
+            extra={"bars": len(bars), "days": len(store.days), "files": len(files)},
+        )
         return store
 
     @property

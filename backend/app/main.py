@@ -1,4 +1,3 @@
-import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -8,10 +7,10 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
-from app.core.logging import configure_logging
+from app.core.logging import configure_logging, get_logger, log_requests
 from app.services.bar_store import BarStore
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
@@ -20,14 +19,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.artifacts_dir.mkdir(parents=True, exist_ok=True)
     app.state.bars = BarStore.from_dir(settings.data_dir)
-    logger.info("Starting %s v%s (%s)", settings.name, settings.version, settings.env)
+    logger.info(
+        "Starting %s v%s (%s)",
+        settings.name,
+        settings.version,
+        settings.env,
+        extra={"version": settings.version},
+    )
     yield
     logger.info("Shutting down")
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.log_format)
 
     app = FastAPI(
         title=settings.name,
@@ -46,6 +51,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.middleware("http")(log_requests)
     app.include_router(api_router, prefix=settings.api_prefix)
     return app
 
