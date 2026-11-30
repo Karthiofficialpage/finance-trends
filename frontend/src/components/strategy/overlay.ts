@@ -1,0 +1,382 @@
+import type {
+  IPrimitivePaneRenderer,
+  IPrimitivePaneView,
+  ISeriesPrimitive,
+  SeriesAttachedParameter,
+  Time,
+} from "lightweight-charts";
+import type { Skip, Trade, Zone } from "@/lib/types";
+
+type CanvasRenderingTarget2D = Parameters<IPrimitivePaneRenderer["draw"]>[0];
+
+export type Palette = {
+  fg: string;
+  muted: string;
+  panel: string;
+  line: string;
+  level: string;
+  anchor: string;
+  zone: string;
+  zoneEdge: string;
+  up: string;
+  down: string;
+  eod: string;
+};
+
+export type Layers = { zones: boolean; paths: boolean; labels: boolean; skips: boolean; sr: boolean };
+
+export type OverlayState = {
+  anchor: number | null;
+  anchorSource: string | null;
+  levels: number[];
+  trigger: number;
+  trades: Trade[];
+  skips: Skip[];
+  zones: Zone[];
+  selectedSkip: number | null;
+  openTimes: [number, number] | null;
+  selected: number | null;
+  layers: Layers;
+  colors: Palette;
+};
+
+const FONT = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+const SMALL = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+
+const fmt = (n: number) =>
+  n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+type Rect = { l: number; t: number; r: number; b: number };
+const hits = (a: Rect, b: Rect) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+
+/**
+ * Draws a label pill near (x, y0), stepping further out in `dir` until it no longer overlaps an
+ * already placed label. A thin leader ties a displaced label back to its dot.
+ */
+function pill(
+  ctx: CanvasRenderingContext2D,
+  placed: Rect[],
+  text: string,
+  x: number,
+  dotY: number,
+  dir: number,
+  fg: string,
+  bg: string,
+  edge: string,
+) {
+  ctx.font = FONT;
+  const w = ctx.measureText(text).width + 10;
+  const h = 16;
+  const left = x - w / 2;
+  let y = dotY + dir * 18;
+  for (let step = 0; step < 6; step++) {
+    const r = { l: left - 2, t: y - h / 2 - 1, r: left + w + 2, b: y + h / 2 + 1 };
+    if (!placed.some((p) => hits(p, r))) break;
+    y += dir * (h + 2);
+  }
+  placed.push({ l: left, t: y - h / 2, r: left + w, b: y + h / 2 });
+  if (Math.abs(y - dotY) > 20) {
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, dotY + dir * 6);
+    ctx.lineTo(x, y - (dir * h) / 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(left, y - h / 2, w, h, 3);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = fg;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y + 0.5);
+}
+
+/**
+ * Draws the strategy on top of the candles:
+ *  - background: ±15 trigger zones around every 50-pt level, the level lines, the opening-candle band
+ *  - foreground: per trade, the measured move past the level, the entry dot, and the path to the exit
+ */
+export class StrategyOverlay implements ISeriesPrimitive<Time> {
+  private p: SeriesAttachedParameter<Time> | null = null;
+  private readonly back: IPrimitivePaneView;
+  private readonly front: IPrimitivePaneView;
+
+  constructor(private s: OverlayState) {
+    const backR: IPrimitivePaneRenderer = { draw: (t) => this.drawBack(t) };
+    const frontR: IPrimitivePaneRenderer = { draw: (t) => this.drawFront(t) };
+    this.back = { zOrder: () => "bottom", renderer: () => backR };
+    this.front = { zOrder: () => "top", renderer: () => frontR };
+  }
+
+  attached(p: SeriesAttachedParameter<Time>) {
+    this.p = p;
+  }
+
+  detached() {
+    this.p = null;
+  }
+
+  update(s: Partial<OverlayState>) {
+    this.s = { ...this.s, ...s };
+    this.p?.requestUpdate();
+  }
+
+  paneViews() {
+    return [this.back, this.front];
+  }
+
+  private x(t: number) {
+    return this.p?.chart.timeScale().timeToCoordinate(t as Time) ?? null;
+  }
+
+  private y(price: number) {
+    return this.p?.series.priceToCoordinate(price) ?? null;
+  }
+
+  private drawBack(target: CanvasRenderingTarget2D) {
+    const { levels, trigger, anchor, anchorSource, openTimes, layers, colors: c } = this.s;
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      const W = mediaSize.width;
+
+      if (openTimes) {
+        const [a, b] = openTimes.map((t) => this.x(t));
+        if (a !== null && b !== null && a !== undefined && b !== undefined) {
+          const half = Math.max((b - a) / 2, 3);
+          ctx.fillStyle = c.anchor;
+          ctx.globalAlpha = 0.1;
+          ctx.fillRect(a - half, 0, b - a + 2 * half, mediaSize.height);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      for (const L of levels) {
+        const y = this.y(L);
+        if (y === null) continue;
+        const yHi = this.y(L + trigger);
+        const yLo = this.y(L - trigger);
+
+        if (layers.zones && yHi !== null && yLo !== null) {
+          ctx.fillStyle = c.zone;
+          ctx.fillRect(0, yHi, W, yLo - yHi);
+          ctx.strokeStyle = c.zoneEdge;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 4]);
+          for (const yy of [yHi, yLo]) {
+            ctx.beginPath();
+            ctx.moveTo(0, Math.round(yy) + 0.5);
+            ctx.lineTo(W, Math.round(yy) + 0.5);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+          if (layers.labels) {
+            ctx.font = SMALL;
+            ctx.fillStyle = c.zoneEdge;
+            ctx.textAlign = "right";
+            ctx.textBaseline = "bottom";
+            ctx.fillText(`+${trigger}`, W - 6, yHi - 2);
+            ctx.textBaseline = "top";
+            ctx.fillText(`−${trigger}`, W - 6, yLo + 2);
+          }
+        }
+
+        const isAnchor = anchor !== null && Math.abs(L - anchor) < 1e-6;
+        ctx.strokeStyle = isAnchor ? c.anchor : c.level;
+        ctx.lineWidth = isAnchor ? 2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(0, Math.round(y) + 0.5);
+        ctx.lineTo(W, Math.round(y) + 0.5);
+        ctx.stroke();
+
+        if (layers.labels && anchor !== null) {
+          const k = Math.round((L - anchor) / 50);
+          const text = isAnchor ? `START ${fmt(L)} · ${anchorSource ?? ""}` : `${k > 0 ? "+" : "−"}${Math.abs(k) * 50}`;
+          ctx.font = isAnchor ? `600 ${FONT}` : FONT;
+          ctx.fillStyle = isAnchor ? c.anchor : c.level;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(text, 8, y - 3);
+        }
+      }
+    });
+  }
+
+  private drawFront(target: CanvasRenderingTarget2D) {
+    const { trades, skips, zones, selected, selectedSkip, layers, colors: c } = this.s;
+    const tone = { target: c.up, failed: c.down, eod: c.eod } as const;
+
+    target.useMediaCoordinateSpace(({ context: ctx }) => {
+      const placed: Rect[] = [];
+      trades.forEach((t, i) => {
+        const xE = this.x(t.entry_time);
+        const xX = this.x(t.exit_time);
+        const yL = this.y(t.level);
+        const yE = this.y(t.entry_price);
+        const yX = this.y(t.exit_price);
+        const yT = this.y(t.target);
+        if ([xE, xX, yL, yE, yX, yT].some((v) => v === null || v === undefined)) return;
+        const [xe, xx, yl, ye, yx, yt] = [xE, xX, yL, yE, yX, yT] as number[];
+
+        const col = tone[t.outcome];
+        const isSel = selected === i;
+        ctx.globalAlpha = selected === null || isSel ? 1 : 0.22;
+
+        if (layers.paths) {
+          // target the trade was aiming for
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(xe, yt);
+          ctx.lineTo(Math.max(xx, xe + 6), yt);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // entry -> exit
+          ctx.lineWidth = isSel ? 2.5 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(xe, ye);
+          ctx.lineTo(xx, yx);
+          ctx.stroke();
+          // exit mark
+          ctx.fillStyle = c.panel;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(xx, yx, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // measured move from the broken level to the trigger close (the "15 points")
+        ctx.strokeStyle = c.fg;
+        ctx.globalAlpha *= 0.75;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(xe, yl);
+        ctx.lineTo(xe, ye);
+        const dir = ye > yl ? 1 : -1;
+        ctx.moveTo(xe - 3.5, ye - dir * 5);
+        ctx.lineTo(xe, ye);
+        ctx.lineTo(xe + 3.5, ye - dir * 5);
+        ctx.stroke();
+        ctx.globalAlpha = selected === null || isSel ? 1 : 0.22;
+
+        // entry dot
+        ctx.fillStyle = col;
+        ctx.strokeStyle = c.panel;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(xe, ye, isSel ? 7 : 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (layers.labels) {
+          const off = t.side === "up" ? -1 : 1; // label beyond the dot, away from the level
+          const sign = t.side === "up" ? "+" : "−";
+          pill(ctx, placed, `#${i + 1} ${sign}${t.trigger_distance.toFixed(2)}`, xe, ye, off, c.fg, c.panel, col);
+        }
+        ctx.globalAlpha = 1;
+      });
+
+      if (layers.sr) {
+        // R1-R5: a box from the zone's 1st occurrence to where it ended, numbered occurrences on
+        // the candles' highs (resistance) or lows (support). The 3rd is drawn solid.
+        const dim = selected === null && selectedSkip === null ? 1 : 0.35;
+        for (const z of zones) {
+          const x1 = this.x(z.start);
+          const x2 = this.x(z.end);
+          const yt = this.y(z.top);
+          const yb = this.y(z.bottom);
+          if ([x1, x2, yt, yb].some((v) => v === null || v === undefined)) continue;
+          const [l, r, t, b] = [x1, x2, yt, yb] as number[];
+          const res = z.kind === "resistance";
+          const col = res ? c.down : c.up;
+          ctx.globalAlpha = 0.1 * dim;
+          ctx.fillStyle = col;
+          ctx.fillRect(l, t, Math.max(r - l, 4), b - t);
+          ctx.globalAlpha = 0.8 * dim;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1;
+          ctx.setLineDash(z.end_reason === "broken" ? [3, 3] : []);
+          ctx.strokeRect(Math.round(l) + 0.5, Math.round(t) + 0.5, Math.max(r - l, 4), b - t);
+          ctx.setLineDash([]);
+
+          for (const o of z.occurrences) {
+            const x = this.x(o.time);
+            const y = this.y(o.price);
+            if (x === null || x === undefined || y === null) continue;
+            const third = o.n >= 3;
+            const dir = res ? -1 : 1; // above the high / below the low
+            const s = third ? 6 : 4.5;
+            const cy = y + dir * (s + 4);
+            ctx.globalAlpha = dim;
+            ctx.beginPath();
+            ctx.moveTo(x - s, cy + (dir * s) / 2);
+            ctx.lineTo(x + s, cy + (dir * s) / 2);
+            ctx.lineTo(x, cy - (dir * s) / 2);
+            ctx.closePath();
+            ctx.fillStyle = third ? col : c.panel;
+            ctx.fill();
+            ctx.strokeStyle = third ? col : c.muted;
+            ctx.lineWidth = 1.25;
+            ctx.stroke();
+            ctx.font = third ? `600 ${SMALL}` : SMALL;
+            ctx.fillStyle = third ? col : c.muted;
+            ctx.textAlign = "center";
+            ctx.textBaseline = res ? "bottom" : "top";
+            ctx.fillText(third ? `${o.n} ${res ? "R" : "S"}` : String(o.n), x, cy + dir * (s / 2 + 2));
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      if (!layers.skips) return;
+      const anySel = selected !== null || selectedSkip !== null;
+      skips.forEach((k, i) => {
+        const x = this.x(k.time);
+        const y = this.y(k.price);
+        const yl = this.y(k.level);
+        if (x === null || x === undefined || y === null || yl === null) return;
+        const isSel = selectedSkip === i;
+        ctx.globalAlpha = !anySel || isSel ? 1 : 0.22;
+
+        // measured move, dashed: this one was not taken
+        ctx.strokeStyle = c.muted;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(x, yl);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // hollow ring with a cross
+        const r = isSel ? 7 : 5.5;
+        ctx.fillStyle = c.panel;
+        ctx.strokeStyle = c.muted;
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        const d = r * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(x - d, y - d);
+        ctx.lineTo(x + d, y + d);
+        ctx.moveTo(x + d, y - d);
+        ctx.lineTo(x - d, y + d);
+        ctx.stroke();
+
+        if (layers.labels) {
+          const off = k.side === "up" ? -1 : 1;
+          const sign = k.side === "up" ? "+" : "−";
+          pill(ctx, placed, `${k.rule} ${sign}${k.trigger_distance.toFixed(2)}`, x, y, off, c.muted, c.panel, c.muted);
+        }
+        ctx.globalAlpha = 1;
+      });
+    });
+  }
+}

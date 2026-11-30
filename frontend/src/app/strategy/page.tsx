@@ -1,0 +1,308 @@
+import { ArrowRightIcon, BookOpenIcon, CircleAlertIcon, DatabaseIcon } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+
+import { DayPicker } from "@/components/strategy/day-picker";
+import { DayWorkbench } from "@/components/strategy/day-workbench";
+import { RulesetSwitch } from "@/components/strategy/ruleset-switch";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getDay, getDays, getMonth, getRuleBook } from "@/lib/api";
+import { dayLabel, monthLabel, price, signed, tone } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { DayDetail, DaySummary, MonthSummary, RuleBook, RuleSet } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Strategy replay · Trend" };
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 2 Nov 2026 plus three other November days, picked with a fixed seed so the list is stable. */
+function pickSamples(days: string[]): string[] {
+  const nov = days.filter((d) => d.startsWith("2026-11-") && d !== "2026-11-02");
+  let seed = 20261102;
+  const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  const picks = [...nov].sort(() => rand() - 0.5).slice(0, 3).sort();
+  return days.includes("2026-11-02") ? ["2026-11-02", ...picks] : picks;
+}
+
+export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
+  return (
+    <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-6 px-4 py-6 sm:px-6">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">Strategy replay</h1>
+        <p className="max-w-[70ch] text-sm text-muted-foreground">
+          NIFTY 50 one-minute candles with the opening-combo 50-point grid applied. Pick any day and rule set to see
+          where the prediction was right, where it went wrong, and which signals were skipped.
+        </p>
+      </div>
+      <Suspense fallback={<ReplaySkeleton />}>
+        <Replay searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchParams">) {
+  const { day, rules } = await searchParams;
+  let index, book: RuleBook;
+  try {
+    [index, book] = await Promise.all([getDays(), getRuleBook()]);
+  } catch {
+    return (
+      <Alert variant="destructive">
+        <CircleAlertIcon />
+        <AlertTitle>The API isn&apos;t reachable</AlertTitle>
+        <AlertDescription>
+          Start it with <code className="font-mono">make dev-api</code>, then reload this page.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (!index.last) {
+    return (
+      <Alert>
+        <DatabaseIcon />
+        <AlertTitle>No market data yet</AlertTitle>
+        <AlertDescription>Put Parquet files in backend/data and restart the API. The README has the steps.</AlertDescription>
+      </Alert>
+    );
+  }
+
+  const ruleset = book.rulesets.find((r) => r.id === rules)?.id ?? book.default_ruleset;
+  const requested = typeof day === "string" && DATE_RE.test(day) ? day : null;
+  const current = requested ? (index.days.find((d) => d >= requested) ?? index.last) : index.last;
+  const month = current.slice(0, 7);
+
+  // the same day and month under every rule set, for the comparison
+  const [details, months] = await Promise.all([
+    Promise.all(book.rulesets.map((r) => getDay(current, r.id, book.engine))),
+    Promise.all(book.rulesets.map((r) => getMonth(month, r.id, book.engine))),
+  ]);
+  const at = book.rulesets.findIndex((r) => r.id === ruleset);
+  const detail = details[at];
+
+  return (
+    <>
+      <div className="flex flex-col gap-3">
+        <DayPicker
+          ruleset={ruleset}
+          current={current}
+          days={index.days}
+          prev={detail.prev_date}
+          next={detail.next_date}
+          samples={pickSamples(index.days)}
+        />
+        <RulesetSwitch day={current} current={ruleset} rulesets={book.rulesets} />
+      </div>
+      {requested && requested !== current && (
+        <Alert>
+          <CircleAlertIcon />
+          <AlertDescription>
+            No session on {dayLabel(requested, { year: "numeric" })}, so this shows the next trading day.
+          </AlertDescription>
+        </Alert>
+      )}
+      {detail.note && (
+        <Alert>
+          <CircleAlertIcon />
+          <AlertTitle>No starting line</AlertTitle>
+          <AlertDescription>{detail.note}</AlertDescription>
+        </Alert>
+      )}
+      <DayStats detail={detail} />
+      <DayWorkbench detail={detail} />
+      <Compare
+        rulesets={book.rulesets}
+        current={ruleset}
+        days={details.map((d) => d.summary)}
+        months={months}
+        dayDate={current}
+      />
+      <MonthStrip month={months[at]} current={current} ruleset={ruleset} />
+      <p className="text-xs text-muted-foreground">
+        Data: 9 Jan 2015 → 15 May 2026 from the historical NIFTY 50 file, Nov 2026 from Yahoo Finance (^NSEI). Times in
+        IST. Points are before brokerage and slippage. {index.count.toLocaleString("en-IN")} trading days available.
+      </p>
+    </>
+  );
+}
+
+function DayStats({ detail }: { detail: DayDetail }) {
+  const s = detail.summary;
+  const combo = s.combo?.map((c) => c[0].toUpperCase() + c.slice(1)).join(" → ") ?? "Doji";
+  const skippedSub = Object.entries(s.skipped_by_rule)
+    .sort()
+    .map(([r, n]) => `${n} by ${r}`)
+    .join(" · ");
+  const stats: { label: string; value: React.ReactNode; sub: string }[] = [
+    { label: "Opening", value: combo, sub: detail.anchor_source ?? "no starting line" },
+    { label: "Starting line", value: detail.anchor !== null ? price(detail.anchor) : "—", sub: "levels every 50 pts" },
+    { label: "Trades", value: s.trades, sub: `${s.eod} open at close` },
+    {
+      label: "Right / Wrong",
+      value: (
+        <>
+          <span className="text-up">{s.right}</span>
+          <span className="text-muted-foreground"> / </span>
+          <span className="text-down">{s.wrong}</span>
+        </>
+      ),
+      sub: s.win_rate !== null ? `${Math.round(s.win_rate * 100)}% right` : "no decided trades",
+    },
+    { label: "Skipped", value: s.skipped, sub: skippedSub || "none" },
+    {
+      label: "Net points",
+      value: <span className={tone(s.net_points)}>{signed(s.net_points)}</span>,
+      sub: "before costs",
+    },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      {stats.map((x) => (
+        <Card key={x.label} size="sm" className="gap-1">
+          <CardHeader>
+            <CardDescription className="text-xs font-medium tracking-wide uppercase">{x.label}</CardDescription>
+            <CardTitle className="font-mono text-lg tabular-nums">{x.value}</CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs text-muted-foreground">{x.sub}</CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+type Row = Pick<DaySummary, "trades" | "right" | "wrong" | "eod" | "skipped" | "net_points">;
+
+function Compare({
+  rulesets,
+  current,
+  days,
+  months,
+  dayDate,
+}: {
+  rulesets: RuleSet[];
+  current: string;
+  days: DaySummary[];
+  months: MonthSummary[];
+  dayDate: string;
+}) {
+  const winRate = (r: Row) => (r.right + r.wrong ? `${Math.round((100 * r.right) / (r.right + r.wrong))}%` : "—");
+  const metrics: { label: string; cell: (r: Row) => React.ReactNode }[] = [
+    { label: "Trades", cell: (r) => r.trades },
+    { label: "Right", cell: (r) => <span className="text-up">{r.right}</span> },
+    { label: "Wrong", cell: (r) => <span className="text-down">{r.wrong}</span> },
+    { label: "Open at close", cell: (r) => r.eod },
+    { label: "Skipped", cell: (r) => r.skipped },
+    { label: "Right rate", cell: winRate },
+    { label: "Net points", cell: (r) => <span className={cn("font-semibold", tone(r.net_points))}>{signed(r.net_points)}</span> },
+  ];
+  const block = (title: string, rows: Row[]) => (
+    <div className="min-w-0">
+      <h3 className="mb-2 px-1 text-sm font-medium">{title}</h3>
+      <Table className="tabular-nums">
+        <TableHeader>
+          <TableRow>
+            <TableHead />
+            {rulesets.map((r) => (
+              <TableHead key={r.id} className="text-right">
+                <span className={cn("font-mono", r.id === current && "text-foreground")}>{r.id}</span>{" "}
+                {r.id === current && <Badge variant="secondary">viewing</Badge>}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {metrics.map((m) => (
+            <TableRow key={m.label}>
+              <TableCell className="text-muted-foreground">{m.label}</TableCell>
+              {rows.map((r, i) => (
+                <TableCell key={rulesets[i].id} className="text-right font-mono">
+                  {m.cell(r)}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Rule sets on the same data</CardTitle>
+        <CardDescription>
+          {rulesets.map((r) => `${r.id}: ${r.description}`).join(" ")}
+        </CardDescription>
+        <CardAction>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/rules">
+              <BookOpenIcon /> Rule book <ArrowRightIcon />
+            </Link>
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="grid gap-6 md:grid-cols-2">
+        {block(dayLabel(dayDate, { year: "numeric" }), days)}
+        {block(monthLabel(dayDate.slice(0, 7)), months)}
+      </CardContent>
+    </Card>
+  );
+}
+
+function MonthStrip({ month, current, ruleset }: { month: MonthSummary; current: string; ruleset: string }) {
+  const max = Math.max(1, ...month.days.map((d) => Math.abs(d.net_points)));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {monthLabel(month.month)} <span className="font-mono text-sm font-normal text-muted-foreground">· {ruleset}</span>
+        </CardTitle>
+        <CardDescription className="tabular-nums">
+          {month.trades} trades · {month.right} right · {month.wrong} wrong · {month.eod} open · {month.skipped} skipped ·{" "}
+          <span className={cn("font-semibold", tone(month.net_points))}>{signed(month.net_points)} pts</span>
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2">
+        {month.days.map((d) => (
+          <Link
+            key={d.date}
+            href={`/strategy?day=${d.date}&rules=${ruleset}`}
+            aria-current={d.date === current ? "page" : undefined}
+            className="flex flex-col gap-1.5 rounded-lg border bg-background px-2.5 py-2 text-xs transition-colors hover:bg-muted aria-[current=page]:border-foreground/60 aria-[current=page]:bg-muted"
+          >
+            <span className="text-muted-foreground">{dayLabel(d.date)}</span>
+            <span className={cn("font-mono font-semibold tabular-nums", tone(d.net_points))}>
+              {signed(d.net_points)}
+            </span>
+            <Progress
+              value={(Math.abs(d.net_points) / max) * 100}
+              aria-label={`Net ${signed(d.net_points)} points`}
+              className={cn("h-1", d.net_points >= 0 ? "[&>*]:bg-up" : "[&>*]:bg-down")}
+            />
+          </Link>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ReplaySkeleton() {
+  return (
+    <div className="flex flex-col gap-4" aria-busy>
+      <Skeleton className="h-8 w-96 max-w-full" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-24" />
+        ))}
+      </div>
+      <Skeleton className="h-[600px]" />
+    </div>
+  );
+}

@@ -1,0 +1,192 @@
+"""Turn strategy results into API responses."""
+
+import hashlib
+import inspect
+from collections import Counter
+from datetime import date
+from functools import cache
+from math import ceil, floor
+
+import pandas as pd
+
+from app.ml import rulebook as rulebook_module
+from app.ml import strategy as strategy_module
+from app.ml.rulebook import RULEBOOK
+from app.ml.strategy import DEFAULT_RULESET, GRID, RULESETS, TRIGGER, DayResult, Outcome
+from app.schemas.strategy import (
+    Bar,
+    CategoryOut,
+    DayDetail,
+    DaySummary,
+    MonthSummary,
+    RuleBookOut,
+    RuleOut,
+    RuleSetOut,
+    SkipOut,
+    StrategyRules,
+    TradeOut,
+    ZoneOccurrenceOut,
+    ZoneOut,
+)
+from app.services.bar_store import BarStore
+
+
+def _epoch(t: pd.Timestamp) -> int:
+    return int(t.value // 1_000_000_000)
+
+
+def summarize(d: date, res: DayResult | None) -> DaySummary:
+    trades = res.trades if res else []
+    skipped = res.skipped if res else []
+    right = sum(t.outcome is Outcome.TARGET for t in trades)
+    wrong = sum(t.outcome is Outcome.FAILED for t in trades)
+    return DaySummary(
+        date=d,
+        combo=res.combo if res else None,
+        trades=len(trades),
+        right=right,
+        wrong=wrong,
+        eod=len(trades) - right - wrong,
+        skipped=len(skipped),
+        skipped_by_rule=dict(Counter(s.rule for s in skipped)),
+        net_points=round(sum(t.points for t in trades), 2),
+        win_rate=round(right / (right + wrong), 4) if right + wrong else None,
+    )
+
+
+def day_detail(store: BarStore, d: date, ruleset: str = DEFAULT_RULESET) -> DayDetail:
+    bars = store.bars(d)
+    res = store.result(d, ruleset)
+    prev_d, next_d = store.neighbours(d)
+
+    levels: list[float] = []
+    if res is not None:
+        lo, hi = float(bars["low"].min()), float(bars["high"].max())
+        k_lo = floor((lo - TRIGGER - res.anchor) / GRID)
+        k_hi = ceil((hi + TRIGGER - res.anchor) / GRID)
+        levels = [round(res.anchor + k * GRID, 2) for k in range(k_lo, k_hi + 1)]
+
+    trades = [
+        TradeOut(
+            side=t.side,
+            level=round(t.level, 2),
+            target=round(t.target, 2),
+            entry_time=_epoch(t.entry_time),
+            entry_price=round(t.entry_price, 2),
+            trigger_distance=t.trigger_distance,
+            exit_time=_epoch(t.exit_time),
+            exit_price=round(t.exit_price, 2),
+            outcome=t.outcome,
+            points=t.points,
+            minutes=int((t.exit_time - t.entry_time).total_seconds() // 60),
+            rule=t.rule,
+        )
+        for t in (res.trades if res else [])
+    ]
+    skipped = [
+        SkipOut(
+            side=s.side,
+            level=round(s.level, 2),
+            time=_epoch(s.time),
+            price=round(s.price, 2),
+            trigger_distance=s.trigger_distance,
+            rule=s.rule,
+            reason=s.reason,
+        )
+        for s in (res.skipped if res else [])
+    ]
+    zones = [
+        ZoneOut(
+            kind=z.kind,
+            top=round(z.top, 2),
+            bottom=round(z.bottom, 2),
+            start=_epoch(z.start),
+            end=_epoch(z.end),
+            end_reason=z.end_reason,
+            occurrences=[
+                ZoneOccurrenceOut(time=_epoch(x.time), price=round(x.price, 2), n=x.n) for x in z.occurrences
+            ],
+        )
+        for z in (res.zones if res else [])
+    ]
+    return DayDetail(
+        ruleset=ruleset,
+        summary=summarize(d, res),
+        anchor=round(res.anchor, 2) if res else None,
+        anchor_source=res.anchor_source if res else None,
+        note=None
+        if res
+        else "Rule S3: one of the two opening candles is a doji (open = close), so no starting line.",
+        rules=StrategyRules(
+            grid=GRID, trigger=TRIGGER, max_trigger_distance=RULESETS[ruleset].max_trigger_distance
+        ),
+        levels=levels,
+        bars=[
+            Bar(time=_epoch(t), open=o, high=h, low=lo_, close=c)
+            for t, o, h, lo_, c in bars[["open", "high", "low", "close"]].itertuples()
+        ],
+        trades=trades,
+        skipped=skipped,
+        zones=zones,
+        prev_date=prev_d,
+        next_date=next_d,
+    )
+
+
+def month_summary(store: BarStore, month: str, ruleset: str = DEFAULT_RULESET) -> MonthSummary:
+    days = [summarize(d, store.result(d, ruleset)) for d in store.days if f"{d:%Y-%m}" == month]
+    return MonthSummary(
+        ruleset=ruleset,
+        month=month,
+        days=days,
+        trades=sum(x.trades for x in days),
+        right=sum(x.right for x in days),
+        wrong=sum(x.wrong for x in days),
+        eod=sum(x.eod for x in days),
+        skipped=sum(x.skipped for x in days),
+        net_points=round(sum(x.net_points for x in days), 2),
+    )
+
+
+@cache
+def engine_version() -> str:
+    """Short hash of the strategy + rule book source, so clients can cache results per version."""
+    src = inspect.getsource(strategy_module) + inspect.getsource(rulebook_module)
+    return hashlib.sha256(src.encode()).hexdigest()[:12]
+
+
+def rulebook() -> RuleBookOut:
+    return RuleBookOut(
+        engine=engine_version(),
+        default_ruleset=DEFAULT_RULESET,
+        rulesets=[
+            RuleSetOut(
+                id=r.id,
+                name=r.name,
+                description=r.description,
+                rule_ids=list(r.rule_ids),
+                is_default=r.id == DEFAULT_RULESET,
+                tracks_zones=r.zones,
+            )
+            for r in RULESETS.values()
+        ],
+        categories=[
+            CategoryOut(
+                id=c.id,
+                name=c.name,
+                summary=c.summary,
+                rules=[
+                    RuleOut(
+                        id=r.id,
+                        title=r.title,
+                        detail=r.detail,
+                        added=date.fromisoformat(r.added),
+                        note=r.note,
+                        rulesets=[rs.id for rs in RULESETS.values() if r.id in rs.rule_ids],
+                    )
+                    for r in c.rules
+                ],
+            )
+            for c in RULEBOOK
+        ],
+    )

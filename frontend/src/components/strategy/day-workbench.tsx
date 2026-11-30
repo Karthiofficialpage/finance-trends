@@ -1,0 +1,391 @@
+"use client";
+
+import { ArrowDownIcon, ArrowUpIcon, ScanIcon } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useMemo, useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { OUTCOME_LABEL, hhmm, price, signed, tone } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { DayDetail, Outcome, Side } from "@/lib/types";
+
+import type { Layers } from "./overlay";
+import { type Focus, StrategyChart } from "./strategy-chart";
+
+const OUTCOME_BADGE: Record<Outcome, string> = {
+  target: "border-transparent bg-up/15 text-up",
+  failed: "border-transparent bg-down/15 text-down",
+  eod: "border-transparent bg-muted text-muted-foreground",
+};
+
+const LAYERS: { key: keyof Layers; label: string }[] = [
+  { key: "zones", label: "±15 zones" },
+  { key: "paths", label: "Trade paths" },
+  { key: "sr", label: "Res / sup zones" },
+  { key: "skips", label: "Skipped" },
+  { key: "labels", label: "Labels" },
+];
+
+const RULE_LABEL: Record<string, string> = {
+  E2: "Over the 20-pt window",
+  E3: "Trade already open",
+  R3: "Waiting for 3rd occurrence",
+};
+
+const pad = 25 * 60;
+
+function SideCell({ side }: { side: Side }) {
+  return (
+    <TableCell className={side === "up" ? "text-up" : "text-down"}>
+      <span className="inline-flex items-center gap-1">
+        {side === "up" ? <ArrowUpIcon className="size-3.5" /> : <ArrowDownIcon className="size-3.5" />}
+        {side === "up" ? "UP" : "DOWN"}
+      </span>
+    </TableCell>
+  );
+}
+
+export function DayWorkbench({ detail }: { detail: DayDetail }) {
+  const skipRules = useMemo(() => Object.keys(detail.summary.skipped_by_rule).sort(), [detail]);
+  const defaultFilter = skipRules[0] ?? "all";
+
+  const [selected, setSelected] = useState<number | null>(null);
+  const [selectedSkip, setSelectedSkip] = useState<number | null>(null);
+  const [layers, setLayers] = useState<Layers>({ zones: true, paths: true, labels: true, skips: true, sr: true });
+  const layerList = detail.zones.length > 0 ? LAYERS : LAYERS.filter((l) => l.key !== "sr");
+  const [focus, setFocus] = useState<Focus>(null);
+  const [skipFilter, setSkipFilter] = useState(defaultFilter);
+  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}`);
+
+  // reset per-day state when the day or rule set changes (state adjusted during render, no effect)
+  const key = `${detail.summary.date}/${detail.ruleset}`;
+  if (key !== dayKey) {
+    setDayKey(key);
+    setSelected(null);
+    setSelectedSkip(null);
+    setSkipFilter(defaultFilter);
+  }
+
+  const visibleSkips = useMemo(
+    () => detail.skipped.filter((s) => skipFilter === "all" || s.rule === skipFilter),
+    [detail, skipFilter],
+  );
+
+  const onChartSelect = useCallback((i: number | null) => {
+    setSelected(i);
+    setSelectedSkip(null);
+  }, []);
+
+  const pickTrade = (i: number | null) => {
+    setSelectedSkip(null);
+    setSelected(i);
+    const t = i !== null ? detail.trades[i] : null;
+    setFocus((f) => {
+      const k = (f?.key ?? 0) + 1;
+      return t ? { from: t.entry_time - pad, to: t.exit_time + pad, key: k } : { fit: true, key: k };
+    });
+  };
+
+  const pickSkip = (i: number | null) => {
+    setSelected(null);
+    setSelectedSkip(i);
+    const s = i !== null ? visibleSkips[i] : null;
+    setFocus((f) => {
+      const k = (f?.key ?? 0) + 1;
+      return s ? { from: s.time - pad, to: s.time + pad, key: k } : { fit: true, key: k };
+    });
+  };
+
+  const sel = selected !== null ? detail.trades[selected] : null;
+  const skip = selectedSkip !== null ? visibleSkips[selectedSkip] : null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="gap-0 overflow-hidden py-0">
+        <CardHeader className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b !py-3">
+          <Legend />
+          <CardAction className="flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              type="multiple"
+              variant="outline"
+              size="sm"
+              value={layerList.filter((l) => layers[l.key]).map((l) => l.key)}
+              onValueChange={(v) =>
+                setLayers((cur) => ({
+                  zones: v.includes("zones"),
+                  paths: v.includes("paths"),
+                  labels: v.includes("labels"),
+                  skips: v.includes("skips"),
+                  sr: layerList.some((l) => l.key === "sr") ? v.includes("sr") : cur.sr,
+                }))
+              }
+              aria-label="Chart layers"
+            >
+              {layerList.map((l) => (
+                <ToggleGroupItem key={l.key} value={l.key} className="text-muted-foreground data-[state=on]:border-foreground/40 data-[state=on]:text-foreground">
+                  {l.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <Button variant="outline" size="sm" onClick={() => pickTrade(null)}>
+              <ScanIcon />
+              Fit day
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <StrategyChart
+          detail={detail}
+          skips={visibleSkips}
+          zones={detail.zones}
+          selected={selected}
+          selectedSkip={selectedSkip}
+          layers={layers}
+          onSelect={onChartSelect}
+          focus={focus}
+        />
+        <CardFooter className="min-h-12 border-t !py-3 text-sm" aria-live="polite">
+          {sel && selected !== null ? (
+            <p className="tabular-nums">
+              <span className="font-semibold">#{selected + 1}</span>{" "}
+              <span className={sel.side === "up" ? "text-up" : "text-down"}>{sel.side === "up" ? "UP" : "DOWN"}</span>{" "}
+              ·{" "}
+              {sel.rule === "R4" ? (
+                <>
+                  3rd {sel.side === "down" ? "resistance" : "support"} occurrence (wrong if a close goes{" "}
+                  {sel.side === "down" ? "above" : "below"} {price(sel.level)}), entered at{" "}
+                  {hhmm(sel.entry_time)} @ {price(sel.entry_price)} · aiming for{" "}
+                </>
+              ) : (
+                <>
+                  {sel.side === "up" ? "green" : "red"} candle closed {sel.trigger_distance.toFixed(2)} pts{" "}
+                  {sel.side === "up" ? "above" : "below"} {price(sel.level)} at {hhmm(sel.entry_time)} · aiming for{" "}
+                </>
+              )}
+              {price(sel.target)} ·{" "}
+              {sel.outcome === "target"
+                ? "reached it"
+                : sel.outcome === "failed"
+                  ? `closed back across ${price(sel.level)}`
+                  : "still open at close"}{" "}
+              at {hhmm(sel.exit_time)} after {sel.minutes} min ·{" "}
+              <span className={cn("font-semibold", tone(sel.points))}>{signed(sel.points)} pts</span>
+            </p>
+          ) : skip ? (
+            <p className="tabular-nums">
+              <Badge variant="outline" className="mr-1.5 font-mono">
+                {skip.rule}
+              </Badge>
+              Skipped {skip.side === "up" ? "UP" : "DOWN"} at {hhmm(skip.time)} ·{" "}
+              {skip.side === "up" ? "green" : "red"} candle closed {skip.trigger_distance.toFixed(2)} pts{" "}
+              {skip.side === "up" ? "above" : "below"} {price(skip.level)} · {skip.reason}.{" "}
+              <Link href={`/rules#${skip.rule}`} className="underline underline-offset-4">
+                Rule {skip.rule}
+              </Link>
+            </p>
+          ) : (
+            <p className="text-muted-foreground">
+              Click a trade or a skipped signal on the chart or in the lists below to see what happened.
+            </p>
+          )}
+        </CardFooter>
+      </Card>
+
+      <Card className="gap-0 py-0">
+        <Tabs defaultValue="trades" className="gap-0">
+          <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b !py-3">
+            <TabsList>
+              <TabsTrigger value="trades">Trades ({detail.trades.length})</TabsTrigger>
+              <TabsTrigger value="skipped">Skipped ({detail.skipped.length})</TabsTrigger>
+            </TabsList>
+            <span className="text-xs text-muted-foreground">Click a row to zoom the chart to it</span>
+          </CardHeader>
+
+          <TabsContent value="trades">
+            <CardContent className="px-0">
+              {detail.trades.length === 0 ? (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>No trades this day</EmptyTitle>
+                    <EmptyDescription>
+                      No candle met the entry rules, or the day had no starting line.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <Table className="font-mono text-[13px] tabular-nums">
+                  <TableHeader>
+                    <TableRow>
+                      {["#", "Rule", "Bet", "Level / line", "Past level", "Entry", "Target", "Exit", "Held", "Result", "Points"].map(
+                        (h, i) => (
+                          <TableHead key={h} className={cn("font-sans", i === 0 && "pl-6", i === 10 && "pr-6 text-right")}>
+                            {h}
+                          </TableHead>
+                        ),
+                      )}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {detail.trades.map((t, i) => (
+                      <TableRow
+                        key={t.entry_time}
+                        data-state={i === selected ? "selected" : undefined}
+                        onClick={() => pickTrade(i === selected ? null : i)}
+                        className="cursor-pointer"
+                      >
+                        <TableCell className="pl-6">{i + 1}</TableCell>
+                        <TableCell>
+                          <Badge variant={t.rule === "R4" ? "secondary" : "outline"} asChild>
+                            <Link href={`/rules#${t.rule}`} onClick={(e) => e.stopPropagation()}>
+                              {t.rule}
+                            </Link>
+                          </Badge>
+                        </TableCell>
+                        <SideCell side={t.side} />
+                        <TableCell>{price(t.level)}</TableCell>
+                        <TableCell>{(t.side === "up" ? "+" : "−") + t.trigger_distance.toFixed(2)}</TableCell>
+                        <TableCell>
+                          {hhmm(t.entry_time)} <span className="text-muted-foreground">@</span> {price(t.entry_price)}
+                        </TableCell>
+                        <TableCell>{price(t.target)}</TableCell>
+                        <TableCell>
+                          {hhmm(t.exit_time)} <span className="text-muted-foreground">@</span> {price(t.exit_price)}
+                        </TableCell>
+                        <TableCell>{t.minutes}m</TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={cn("font-sans", OUTCOME_BADGE[t.outcome])}>
+                            {OUTCOME_LABEL[t.outcome]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className={cn("pr-6 text-right font-semibold", tone(t.points))}>
+                          {signed(t.points)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </TabsContent>
+
+          <TabsContent value="skipped">
+            <CardContent className="flex flex-col gap-3 px-0 pt-3">
+              {detail.skipped.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 px-6 text-xs text-muted-foreground">
+                  Show on chart and list
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={skipFilter}
+                    onValueChange={(v) => {
+                      if (!v) return;
+                      setSkipFilter(v);
+                      setSelectedSkip(null);
+                    }}
+                    aria-label="Filter skipped signals by rule"
+                  >
+                    <ToggleGroupItem value="all" className="text-muted-foreground data-[state=on]:border-foreground/40 data-[state=on]:text-foreground">All ({detail.skipped.length})</ToggleGroupItem>
+                    {skipRules.map((r) => (
+                      <ToggleGroupItem key={r} value={r} className="text-muted-foreground data-[state=on]:border-foreground/40 data-[state=on]:text-foreground">
+                        <span className="font-mono">{r}</span> {RULE_LABEL[r] ?? ""} ({detail.summary.skipped_by_rule[r]})
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </div>
+              )}
+              {visibleSkips.length === 0 ? (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>Nothing skipped</EmptyTitle>
+                    <EmptyDescription>Every 15-point signal this day became a trade.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <Table className="font-mono text-[13px] tabular-nums">
+                  <TableHeader>
+                    <TableRow>
+                      {["Time", "Bet", "Level", "Close", "Past level", "Rule", "Why skipped"].map((h, i) => (
+                        <TableHead key={h} className={cn("font-sans", i === 0 && "pl-6")}>
+                          {h}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {visibleSkips.map((s, i) => (
+                      <TableRow
+                        key={`${s.time}-${s.rule}`}
+                        data-state={i === selectedSkip ? "selected" : undefined}
+                        onClick={() => pickSkip(i === selectedSkip ? null : i)}
+                        className="cursor-pointer"
+                      >
+                        <TableCell className="pl-6">{hhmm(s.time)}</TableCell>
+                        <SideCell side={s.side} />
+                        <TableCell>{price(s.level)}</TableCell>
+                        <TableCell>{price(s.price)}</TableCell>
+                        <TableCell>{(s.side === "up" ? "+" : "−") + s.trigger_distance.toFixed(2)}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline" asChild>
+                            <Link href={`/rules#${s.rule}`} onClick={(e) => e.stopPropagation()}>
+                              {s.rule}
+                            </Link>
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-sans text-muted-foreground">{s.reason}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </TabsContent>
+        </Tabs>
+      </Card>
+    </div>
+  );
+}
+
+function Legend() {
+  const item = "flex items-center gap-1.5";
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+      <span className={item}>
+        <i className="inline-block w-5 border-t-2 border-anchor" /> Starting line
+      </span>
+      <span className={item}>
+        <i className="inline-block w-5 border-t border-level" /> 50-pt level
+      </span>
+      <span className={item}>
+        <i className="inline-block h-2.5 w-5 border-y border-dashed border-[var(--zone-edge)] bg-[var(--zone)]" /> ±15
+        zone
+      </span>
+      <span className={item}>
+        <i className="inline-block size-2.5 rounded-full bg-up" /> Right
+      </span>
+      <span className={item}>
+        <i className="inline-block size-2.5 rounded-full bg-down" /> Wrong
+      </span>
+      <span className={item}>
+        <i className="inline-block size-2.5 rounded-full bg-eod" /> Open at close
+      </span>
+      <span className={item}>
+        <i className="inline-block h-2.5 w-5 border border-down bg-down/10" /> Resistance zone
+      </span>
+      <span className={item}>
+        <i className="inline-block h-2.5 w-5 border border-up bg-up/10" /> Support zone
+      </span>
+      <span className={item}>
+        <i className="inline-flex size-3 items-center justify-center rounded-full border-[1.5px] border-muted-foreground text-[8px] leading-none">
+          ×
+        </i>{" "}
+        Skipped
+      </span>
+    </div>
+  );
+}

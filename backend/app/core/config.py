@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     env: Literal["local", "staging", "production"] = "local"
     debug: bool = False
     log_level: str = "INFO"
+    log_format: Literal["json", "text"] = "json"
 
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])

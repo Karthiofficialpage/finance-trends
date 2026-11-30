@@ -1,0 +1,367 @@
+"""Opening-combo 50-point grid strategy.
+
+The written rules live in `app.ml.rulebook` (shown in the UI). This module enforces them.
+Rule IDs in comments match the rule book.
+
+S1  Opening combo = first two 1-minute candles of the session (09:15, 09:16).
+S2  Starting line from the 1st candle: R->G Low, G->R High, G->G Low, R->R High.
+S3  A doji in the opening combo means no starting line, no trades that day.
+L1  Levels every 50 points from the starting line.
+E1  DOWN: a red candle closes at/below (level - 15), freshly crossing it.
+    UP:   a green candle closes at/above (level + 15), freshly crossing it.
+E2  (v2+) The trigger close must be at most 20 points past the level; bigger closes are skipped.
+E3  One trade at a time: signals while a trade is open are skipped.
+R1-R5 (v3) Resistance/support: repeated rejections past the same ±15 line; see `app.ml.zones`.
+    R4 bets the other way at a zone's 3rd occurrence.
+X1  Right: price touches the target (next level 50 pts away; for R4 bets, 50 pts from entry).
+X2  Wrong: a candle closes back across the broken level (for R4 bets, beyond the zone's extreme).
+X3  End of day: still open at the last candle, closed there.
+X4  If one candle both touches the target and closes back across, it counts as Right.
+"""
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from math import ceil, floor
+
+import pandas as pd
+
+from app.ml.zones import Zone, ZoneEnd, ZoneKind, ZoneTracker
+
+GRID = 50.0
+TRIGGER = 15.0
+
+
+class Color(StrEnum):
+    GREEN = "green"
+    RED = "red"
+    DOJI = "doji"
+
+
+class Side(StrEnum):
+    UP = "up"
+    DOWN = "down"
+
+
+class Outcome(StrEnum):
+    TARGET = "target"
+    FAILED = "failed"
+    EOD = "eod"
+
+
+@dataclass(frozen=True, slots=True)
+class RuleSet:
+    id: str
+    name: str
+    description: str
+    rule_ids: tuple[str, ...]
+    max_trigger_distance: float | None = None  # E2
+    zones: bool = False  # R1-R5
+
+
+BASE_RULES = ("S1", "S2", "S3", "L1", "E1", "E3", "X1", "X2", "X3", "X4")
+ZONE_RULES = ("R1", "R2", "R3", "R4", "R5")
+
+RULESETS: dict[str, RuleSet] = {
+    "v1": RuleSet("v1", "Original", "Any close 15+ points past a level is an entry.", BASE_RULES),
+    "v2": RuleSet(
+        "v2",
+        "15-20 entry window",
+        "Entry only when the close is 15 to 20 points past the level. Bigger closes are skipped.",
+        (*BASE_RULES, "E2"),
+        max_trigger_distance=20.0,
+    ),
+    "v3": RuleSet(
+        "v3",
+        "3rd resistance / support",
+        "v2, plus zones from rejected candles: wait after the 2nd occurrence, bet the other way on the 3rd.",
+        (*BASE_RULES, "E2", *ZONE_RULES),
+        max_trigger_distance=20.0,
+        zones=True,
+    ),
+}
+DEFAULT_RULESET = "v2"
+
+
+@dataclass(frozen=True, slots=True)
+class Trade:
+    side: Side
+    level: float  # the line whose close-back marks the trade wrong
+    target: float
+    entry_time: pd.Timestamp
+    entry_price: float
+    exit_time: pd.Timestamp
+    exit_price: float
+    outcome: Outcome
+    rule: str = "E1"  # E1 grid entry, R4 third-occurrence bet
+
+    @property
+    def points(self) -> float:
+        sign = 1.0 if self.side is Side.UP else -1.0
+        return round(sign * (self.exit_price - self.entry_price), 2)
+
+    @property
+    def trigger_distance(self) -> float:
+        d = self.entry_price - self.level if self.side is Side.UP else self.level - self.entry_price
+        return round(d, 2)
+
+
+@dataclass(frozen=True, slots=True)
+class Skip:
+    """A signal that was not taken, and the rule that blocked it."""
+
+    side: Side
+    level: float
+    time: pd.Timestamp
+    price: float
+    rule: str
+    reason: str
+
+    @property
+    def trigger_distance(self) -> float:
+        d = self.price - self.level if self.side is Side.UP else self.level - self.price
+        return round(d, 2)
+
+
+@dataclass(frozen=True, slots=True)
+class ZoneOccurrence:
+    time: pd.Timestamp
+    price: float
+    n: int
+
+
+@dataclass(frozen=True, slots=True)
+class ZoneResult:
+    """A resistance/support zone that reached its 2nd occurrence (R2)."""
+
+    kind: ZoneKind
+    top: float
+    bottom: float
+    start: pd.Timestamp
+    end: pd.Timestamp
+    end_reason: ZoneEnd
+    occurrences: list[ZoneOccurrence]
+
+
+@dataclass(frozen=True, slots=True)
+class DayResult:
+    day: pd.Timestamp
+    ruleset: str
+    combo: tuple[Color, Color]
+    anchor: float
+    anchor_source: str
+    trades: list[Trade]
+    skipped: list[Skip] = field(default_factory=list)
+    zones: list[ZoneResult] = field(default_factory=list)
+
+
+def candle_color(open_: float, close: float) -> Color:
+    if close > open_:
+        return Color.GREEN
+    if close < open_:
+        return Color.RED
+    return Color.DOJI
+
+
+def opening_anchor(c1: pd.Series, c2: pd.Series) -> tuple[tuple[Color, Color], float, str] | None:
+    """S2/S3: (combo, anchor price, description), or None when a doji makes the combo undefined."""
+    combo = (candle_color(c1["open"], c1["close"]), candle_color(c2["open"], c2["close"]))
+    if Color.DOJI in combo:
+        return None
+    use_low = combo in {(Color.RED, Color.GREEN), (Color.GREEN, Color.GREEN)}
+    src = f"{combo[0].value.title()} {'Low' if use_low else 'High'}"
+    return combo, float(c1["low"] if use_low else c1["high"]), src
+
+
+def _down_level(anchor: float, prev_close: float, close: float) -> float | None:
+    """Nearest grid level above the close whose (level - 15) line this close crossed downward."""
+    k = ceil((close + TRIGGER - anchor) / GRID)
+    level = anchor + k * GRID
+    return level if close <= level - TRIGGER < prev_close else None
+
+
+def _up_level(anchor: float, prev_close: float, close: float) -> float | None:
+    """Nearest grid level below the close whose (level + 15) line this close crossed upward."""
+    k = floor((close - TRIGGER - anchor) / GRID)
+    level = anchor + k * GRID
+    return level if prev_close < level + TRIGGER <= close else None
+
+
+def _signal(anchor: float, o: float, prev_close: float, close: float) -> tuple[Side, float] | None:
+    """E1: the 15-point trigger, in the direction of the candle's color."""
+    color = candle_color(o, close)
+    if color is Color.RED:
+        lvl = _down_level(anchor, prev_close, close)
+        return (Side.DOWN, lvl) if lvl is not None else None
+    if color is Color.GREEN:
+        lvl = _up_level(anchor, prev_close, close)
+        return (Side.UP, lvl) if lvl is not None else None
+    return None
+
+
+@dataclass(slots=True)
+class _Open:
+    side: Side
+    level: float
+    target: float
+    entry_i: int
+    rule: str
+
+
+def run_day(bars: pd.DataFrame, ruleset: RuleSet | None = None) -> DayResult | None:
+    """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted)."""
+    rs = ruleset or RULESETS[DEFAULT_RULESET]
+    if len(bars) < 3:
+        return None
+    opening = opening_anchor(bars.iloc[0], bars.iloc[1])
+    if opening is None:
+        return None
+    combo, anchor, src = opening
+
+    times = bars.index
+    o, h, lo, c = (bars[col].to_numpy(dtype=float) for col in ("open", "high", "low", "close"))
+    n = len(bars)
+    trades: list[Trade] = []
+    skipped: list[Skip] = []
+    cur: _Open | None = None
+    trackers = (
+        (ZoneTracker(ZoneKind.RESISTANCE, anchor, h, lo, c), ZoneTracker(ZoneKind.SUPPORT, anchor, h, lo, c))
+        if rs.zones
+        else ()
+    )
+
+    def close_trade(t: _Open, j: int, px: float, outcome: Outcome) -> None:
+        trades.append(
+            Trade(
+                t.side,
+                t.level,
+                t.target,
+                times[t.entry_i],
+                float(c[t.entry_i]),
+                times[j],
+                float(px),
+                outcome,
+                t.rule,
+            )
+        )
+
+    for i in range(2, n):
+        exited = False
+        if cur is not None:
+            hit = lo[i] <= cur.target if cur.side is Side.DOWN else h[i] >= cur.target
+            failed = c[i] > cur.level if cur.side is Side.DOWN else c[i] < cur.level
+            if hit:  # X1 (and X4: target wins a same-candle tie)
+                close_trade(cur, i, cur.target, Outcome.TARGET)
+                cur, exited = None, True
+            elif failed:  # X2
+                close_trade(cur, i, c[i], Outcome.FAILED)
+                cur, exited = None, True
+
+        sig = _signal(anchor, o[i], c[i - 1], c[i])
+
+        # R3 is judged on the zones before this candle (a breakout candle also breaks them, R5)
+        blocker: Zone | None = None
+        if trackers and sig is not None:
+            side_, level_ = sig
+            entry_, target_ = c[i], (level_ - GRID if side_ is Side.DOWN else level_ + GRID)
+            for tr in trackers:
+                if (tr.res and side_ is Side.UP) or (not tr.res and side_ is Side.DOWN):
+                    blocker = tr.blocking(entry_, target_)
+
+        third = None
+        for tr in trackers:
+            t = tr.step(i)
+            if t is not None and third is None:
+                third = t
+
+        if exited:  # no new entries on the candle that closed a trade
+            continue
+
+        if third is not None:  # R4
+            z = third.zone
+            bet_side = Side.DOWN if z.res else Side.UP
+            what = "resistance" if z.res else "support"
+            if cur is not None:
+                skipped.append(
+                    Skip(
+                        bet_side,
+                        z.edge,
+                        times[i],
+                        float(c[i]),
+                        "E3",
+                        f"3rd {what} occurrence, but a trade was already open",
+                    )
+                )
+            else:
+                target = c[i] - GRID if z.res else c[i] + GRID
+                cur = _Open(bet_side, z.edge, target, i, "R4")
+                continue
+
+        if sig is None:
+            continue
+        side, level = sig
+
+        if cur is not None:  # E3
+            skipped.append(Skip(side, level, times[i], float(c[i]), "E3", "A trade was already open"))
+            continue
+
+        if blocker is not None:  # R3
+            what = "Resistance" if blocker.res else "Support"
+            skipped.append(
+                Skip(
+                    side,
+                    level,
+                    times[i],
+                    float(c[i]),
+                    "R3",
+                    f"{what} zone {blocker.bottom:,.2f}-{blocker.top:,.2f} has 2 occurrences, "
+                    "waiting for the 3rd",
+                )
+            )
+            continue
+
+        dist = c[i] - level if side is Side.UP else level - c[i]
+        cap = rs.max_trigger_distance
+        if cap is not None and dist > cap:  # E2
+            skipped.append(
+                Skip(
+                    side,
+                    level,
+                    times[i],
+                    float(c[i]),
+                    "E2",
+                    f"Closed {dist:.2f} pts past the level, over {cap:g}",
+                )
+            )
+            continue
+
+        target = level - GRID if side is Side.DOWN else level + GRID
+        cur = _Open(side, level, target, i, "E1")
+
+    if cur is not None:  # X3
+        close_trade(cur, n - 1, c[-1], Outcome.EOD)
+
+    zones = [
+        ZoneResult(
+            z.kind,
+            z.top,
+            z.bottom,
+            times[z.occurrences[0].i],
+            times[z.end_i if z.end_i is not None else n - 1],
+            z.end,
+            [ZoneOccurrence(times[x.i], x.price, x.n) for x in z.occurrences],
+        )
+        for tr in trackers
+        for z in tr.finish(n - 1)
+    ]
+    zones.sort(key=lambda z: z.start)
+    return DayResult(times[0].normalize(), rs.id, combo, anchor, src, trades, skipped, zones)
+
+
+def run(bars: pd.DataFrame, ruleset: RuleSet | None = None) -> list[DayResult]:
+    """Run every session in a multi-day 1-minute OHLC frame."""
+    results = []
+    for _, day in bars.groupby(pd.DatetimeIndex(bars.index).normalize()):
+        res = run_day(day, ruleset)
+        if res is not None:
+            results.append(res)
+    return results
