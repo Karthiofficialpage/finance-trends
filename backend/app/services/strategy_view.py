@@ -12,7 +12,7 @@ import pandas as pd
 from app.ml import rulebook as rulebook_module
 from app.ml import strategy as strategy_module
 from app.ml.rulebook import RULEBOOK
-from app.ml.strategy import DEFAULT_RULESET, GRID, RULESETS, TRIGGER, DayResult, Outcome
+from app.ml.strategy import DEFAULT_RULESET, GRID, RULESETS, TARGET_TOLERANCE, TRIGGER, DayResult, Outcome
 from app.schemas.strategy import (
     Bar,
     CategoryOut,
@@ -54,9 +54,9 @@ def summarize(d: date, res: DayResult | None) -> DaySummary:
     )
 
 
-def day_detail(store: BarStore, d: date, ruleset: str = DEFAULT_RULESET) -> DayDetail:
+def day_detail(store: BarStore, d: date, ruleset: str = DEFAULT_RULESET, tolerance: bool = True) -> DayDetail:
     bars = store.bars(d)
-    res = store.result(d, ruleset)
+    res = store.result(d, ruleset, tolerance)
     prev_d, next_d = store.neighbours(d)
 
     levels: list[float] = []
@@ -111,6 +111,7 @@ def day_detail(store: BarStore, d: date, ruleset: str = DEFAULT_RULESET) -> DayD
     ]
     return DayDetail(
         ruleset=ruleset,
+        tolerance=tolerance,
         summary=summarize(d, res),
         anchor=round(res.anchor, 2) if res else None,
         anchor_source=res.anchor_source if res else None,
@@ -118,7 +119,10 @@ def day_detail(store: BarStore, d: date, ruleset: str = DEFAULT_RULESET) -> DayD
         if res
         else "Rule S3: one of the two opening candles is a doji (open = close), so no starting line.",
         rules=StrategyRules(
-            grid=GRID, trigger=TRIGGER, max_trigger_distance=RULESETS[ruleset].max_trigger_distance
+            grid=GRID,
+            trigger=TRIGGER,
+            max_trigger_distance=RULESETS[ruleset].max_trigger_distance,
+            target_tolerance=TARGET_TOLERANCE if tolerance else 0.0,
         ),
         levels=levels,
         bars=[
@@ -133,10 +137,13 @@ def day_detail(store: BarStore, d: date, ruleset: str = DEFAULT_RULESET) -> DayD
     )
 
 
-def month_summary(store: BarStore, month: str, ruleset: str = DEFAULT_RULESET) -> MonthSummary:
-    days = [summarize(d, store.result(d, ruleset)) for d in store.days if f"{d:%Y-%m}" == month]
+def month_summary(
+    store: BarStore, month: str, ruleset: str = DEFAULT_RULESET, tolerance: bool = True
+) -> MonthSummary:
+    days = [summarize(d, store.result(d, ruleset, tolerance)) for d in store.days if f"{d:%Y-%m}" == month]
     return MonthSummary(
         ruleset=ruleset,
+        tolerance=tolerance,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),
@@ -182,7 +189,8 @@ def rulebook() -> RuleBookOut:
                         detail=r.detail,
                         added=date.fromisoformat(r.added),
                         note=r.note,
-                        rulesets=[rs.id for rs in RULESETS.values() if r.id in rs.rule_ids],
+                        rulesets=[rs.id for rs in RULESETS.values() if r.optional or r.id in rs.rule_ids],
+                        optional=r.optional,
                     )
                     for r in c.rules
                 ],

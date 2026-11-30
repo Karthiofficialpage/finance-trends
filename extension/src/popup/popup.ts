@@ -32,6 +32,10 @@ function bindToggles() {
   enabled.checked = settings.enabled;
   enabled.addEventListener("change", () => void save({ enabled: enabled.checked }).then(refreshStatus));
 
+  const tolerance = $<HTMLInputElement>("#tolerance");
+  tolerance.checked = settings.targetTolerance;
+  tolerance.addEventListener("change", () => void save({ targetTolerance: tolerance.checked }).then(refreshStatus));
+
   const panel = $<HTMLInputElement>("#panel");
   panel.checked = settings.panel;
   panel.addEventListener("change", () => void save({ panel: panel.checked }));

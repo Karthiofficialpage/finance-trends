@@ -11,6 +11,9 @@ import { GRID, TRIGGER, type Zone, ZoneTracker } from "./zones";
 
 export { GRID, TRIGGER };
 
+/** X5 (optional, on by default): a wick this close to the target counts as a touch. */
+export const TARGET_TOLERANCE = 2;
+
 const BASE_RULES = ["S1", "S2", "S3", "L1", "E1", "E3", "X1", "X2", "X3", "X4"] as const;
 const ZONE_RULES = ["R1", "R2", "R3", "R4", "R5"] as const;
 
@@ -40,7 +43,7 @@ export const RULESETS: Record<string, RuleSet> = {
     zones: true,
   },
 };
-export const DEFAULT_RULESET = "v2";
+export const DEFAULT_RULESET = "v1";
 
 export function candleColor(open: number, close: number): Color {
   if (close > open) return "green";
@@ -104,8 +107,14 @@ const fmt = (n: number) => NUM.format(n);
 const fmtG = (n: number) => String(n); // Python's {:g} for the small integers used here
 
 /** Apply the strategy to one session of 1-minute bars (sorted, starting with the 09:15 candle). */
-export function runDay(bars: Bar[], ruleset: RuleSet = RULESETS[DEFAULT_RULESET], final = true): DayResult | null {
+export function runDay(
+  bars: Bar[],
+  ruleset: RuleSet = RULESETS[DEFAULT_RULESET],
+  final = true,
+  tolerance = true, // X5 near-miss target, works with every rule set
+): DayResult | null {
   const rs = ruleset;
+  const tol = tolerance ? TARGET_TOLERANCE : 0;
   // Live, the start line and levels are known once the 2 opening candles close (09:17);
   // signals start from the 3rd candle. A finished day needs 3 candles, as in the Python.
   if (bars.length < (final ? 3 : 2)) return null;
@@ -145,10 +154,12 @@ export function runDay(bars: Bar[], ruleset: RuleSet = RULESETS[DEFAULT_RULESET]
   for (let i = 2; i < n; i++) {
     let exited = false;
     if (cur !== null) {
-      const hit = cur.side === "down" ? lo[i] <= cur.target : h[i] >= cur.target;
+      const down = cur.side === "down";
+      const hit = down ? lo[i] <= cur.target + tol : h[i] >= cur.target - tol;
+      const reached = down ? Math.max(lo[i], cur.target) : Math.min(h[i], cur.target);
       const failed = cur.side === "down" ? c[i] > cur.level : c[i] < cur.level;
       if (hit) {
-        closeTrade(cur, i, cur.target, "target"); // X1 (and X4: target wins a same-candle tie)
+        closeTrade(cur, i, reached, "target"); // X1/X5 (and X4: target wins a same-candle tie)
         cur = null;
         exited = true;
       } else if (failed) {

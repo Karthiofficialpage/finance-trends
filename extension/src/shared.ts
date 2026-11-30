@@ -21,6 +21,7 @@ export type AlertSettings = {
 export type Settings = {
   enabled: boolean;
   ruleset: string;
+  targetTolerance: boolean; // X5: a low/high within 2 pts of the target counts as a touch (any rule set)
   layers: Layers;
   panel: boolean;
   alerts: AlertSettings;
@@ -29,6 +30,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   ruleset: DEFAULT_RULESET,
+  targetTolerance: true,
   layers: { levels: true, trades: true, skips: true, zones: true, labels: true },
   panel: true,
   alerts: { enabled: true, notify: true, sound: true, start: false, skips: false, zones: false },
@@ -41,6 +43,8 @@ export function normalizeSettings(raw: unknown): Settings {
   return {
     enabled: typeof s.enabled === "boolean" ? s.enabled : DEFAULT_SETTINGS.enabled,
     ruleset: typeof s.ruleset === "string" && s.ruleset in RULESETS ? s.ruleset : DEFAULT_RULESET,
+    targetTolerance:
+      typeof s.targetTolerance === "boolean" ? s.targetTolerance : DEFAULT_SETTINGS.targetTolerance,
     layers,
     panel: typeof s.panel === "boolean" ? s.panel : DEFAULT_SETTINGS.panel,
     alerts,

@@ -31,6 +31,9 @@ def get_ruleset(
 
 Store = Annotated[BarStore, Depends(get_store)]
 RuleSetId = Annotated[str, Depends(get_ruleset)]
+Tolerance = Annotated[
+    bool, Query(description="Rule X5: a low/high within 2 pts of the target counts as a touch")
+]
 
 
 @router.get("/rules", response_model=RuleBookOut)
@@ -47,14 +50,14 @@ def list_days(store: Store) -> DaysIndex:
 
 
 @router.get("/days/{day}", response_model=DayDetail)
-def get_day(day: date, store: Store, ruleset: RuleSetId) -> DayDetail:
+def get_day(day: date, store: Store, ruleset: RuleSetId, tolerance: Tolerance = True) -> DayDetail:
     if not store.has(day):
         raise HTTPException(status_code=404, detail=f"No trading data for {day}")
-    return day_detail(store, day, ruleset)
+    return day_detail(store, day, ruleset, tolerance)
 
 
 @router.get("/months/{month}", response_model=MonthSummary)
-def get_month(month: str, store: Store, ruleset: RuleSetId) -> MonthSummary:
+def get_month(month: str, store: Store, ruleset: RuleSetId, tolerance: Tolerance = True) -> MonthSummary:
     if not MONTH_RE.match(month):
         raise HTTPException(status_code=422, detail="Month must look like 2026-11")
-    return month_summary(store, month, ruleset)
+    return month_summary(store, month, ruleset, tolerance)

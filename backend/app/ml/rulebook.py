@@ -6,7 +6,7 @@ add/modify it here, implement it there, and add a new RuleSet so old and new can
 
 from dataclasses import dataclass
 
-from app.ml.strategy import GRID, RULESETS, TRIGGER
+from app.ml.strategy import GRID, RULESETS, TARGET_TOLERANCE, TRIGGER
 from app.ml.zones import MAX_PIERCE, REJECTION
 
 
@@ -17,6 +17,7 @@ class Rule:
     detail: str
     added: str  # ISO date the rule entered the book
     note: str | None = None
+    optional: bool = False  # a switch that works with every rule set, not part of one
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,8 +146,9 @@ RULEBOOK: tuple[Category, ...] = (
             Rule(
                 "X1",
                 "Target = right",
-                f"Right when price touches the next level {GRID:g} points from the broken level (R4 bets: {GRID:g} points from entry).",
-                "2026-11-28",
+                f"Right when a candle's low (sell) or high (buy) touches the next level {GRID:g} points from the broken level "
+                f"(R4 bets: {GRID:g} points from entry). The close does not matter.",
+                "2026-11-30",
             ),
             Rule(
                 "X2",
@@ -165,6 +167,15 @@ RULEBOOK: tuple[Category, ...] = (
                 "Same-candle tie",
                 "If one candle both touches the target and closes back across the level, it counts as right.",
                 "2026-11-28",
+            ),
+            Rule(
+                "X5",
+                "Near-miss target",
+                f"A candle's low (sell) or high (buy) within {TARGET_TOLERANCE:g} points of the target counts as a touch. "
+                "The exit is then at that low/high, the best price actually traded.",
+                "2026-11-30",
+                note="Optional and on by default. Works with every rule set; switch it off to require an exact touch.",
+                optional=True,
             ),
         ),
     ),

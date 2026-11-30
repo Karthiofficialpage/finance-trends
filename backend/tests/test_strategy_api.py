@@ -83,9 +83,11 @@ def test_empty_store(tmp_path: object) -> None:
 def test_rules_endpoint() -> None:
     with TestClient(app) as c:
         body = c.get("/api/v1/strategy/rules").json()
-    assert body["default_ruleset"] == "v2"
+    assert body["default_ruleset"] == "v1"
     ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
     assert ids["E2"]["rulesets"] == ["v2", "v3"]
+    assert ids["X5"]["optional"] is True
+    assert ids["X5"]["rulesets"] == ["v1", "v2", "v3"]
     assert ids["R4"]["rulesets"] == ["v3"]
     assert set(ids["E1"]["rulesets"]) == {"v1", "v2", "v3"}
 
@@ -97,3 +99,11 @@ def test_ruleset_param(client: TestClient) -> None:
     assert v2["rules"]["max_trigger_distance"] == 20
     assert v1["rules"]["max_trigger_distance"] is None
     assert client.get("/api/v1/strategy/days/2026-11-02?ruleset=v9").status_code == 422
+
+
+def test_day_detail_tolerance_switch(client: TestClient) -> None:
+    on = client.get("/api/v1/strategy/days/2026-11-02").json()
+    assert on["tolerance"] is True and on["rules"]["target_tolerance"] == 2
+    off = client.get("/api/v1/strategy/days/2026-11-02?tolerance=false").json()
+    assert off["tolerance"] is False and off["rules"]["target_tolerance"] == 0
+    assert off["trades"][0]["outcome"] == "target"  # an exact touch still counts
