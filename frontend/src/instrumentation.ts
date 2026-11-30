@@ -6,7 +6,7 @@ const log = createLogger("next");
 
 export function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  log.info("UI server started", { node: process.version, env: process.env.NODE_ENV, api_url: process.env.API_URL });
+  log.info("UI server started", { env: process.env.NODE_ENV, api_url: process.env.API_URL });
 }
 
 /** Server-side render, route and action errors, one structured line each. */
