@@ -1,6 +1,7 @@
 /** Detailed alert cards in the chart's top-right corner, and a short chime. */
-import type { Alert, Tone } from "../core/alerts";
-import { istClock } from "../core/session";
+import type { Alert, Tone } from "@trend/core/alerts";
+export { chime } from "@trend/core/chime";
+import { istClock } from "@trend/core/session";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const AUTO_HIDE_MS = 30_000; // non-sticky cards (start line, skips, zones)
@@ -121,53 +122,3 @@ export class AlertCards {
     this.root.innerHTML = `<style>:host{${vars}} ${CSS}</style><div class="stack">${all}${cards}</div>`;
   }
 }
-
-let audio: AudioContext | null = null;
-
-/** A short chime: rising for an entry, two notes for an exit, one soft note otherwise. */
-export function chime(kind: Alert["kind"], tone: Tone) {
-  try {
-    audio ??= new AudioContext();
-    if (audio.state === "suspended") void audio.resume();
-    const ctx = audio;
-    const notes =
-      kind === "entry"
-        ? tone === "down"
-          ? [880, 660]
-          : [660, 880]
-        : kind === "exit"
-          ? tone === "good"
-            ? [784, 1047]
-            : [523, 392]
-          : [740];
-    notes.forEach((f, i) => {
-      const t = ctx.currentTime + i * 0.16;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = f;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.3);
-    });
-  } catch {
-    // audio not allowed yet (no click on the page since it loaded): the card still shows
-  }
-}
-
-// Chrome only lets a page play sound after the user has interacted with it once.
-window.addEventListener(
-  "pointerdown",
-  () => {
-    try {
-      audio ??= new AudioContext();
-      void audio.resume();
-    } catch {
-      /* ignore */
-    }
-  },
-  { capture: true },
-);

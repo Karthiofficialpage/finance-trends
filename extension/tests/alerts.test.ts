@@ -5,9 +5,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AlertTracker, collectAlerts, nextTriggers, type Alert } from "../src/core/alerts";
-import { RULESETS, runDay } from "../src/core/strategy";
-import type { Bar } from "../src/core/types";
+import { AlertTracker, collectAlerts, nextTriggers, type Alert } from "@trend/core/alerts";
+import { RULESETS, runDay } from "@trend/core/strategy";
+import type { Bar } from "@trend/core/types";
 
 type Fixture = { days: { day: string; bars: number[][] }[] };
 const dir = join(__dirname, "fixtures");

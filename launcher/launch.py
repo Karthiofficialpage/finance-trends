@@ -280,7 +280,8 @@ def build_extension(force: bool, reveal: bool) -> None:
         if not marker.exists() or marker.stat().st_mtime < lock.stat().st_mtime:
             info("installing Chrome extension dependencies")
             run([tool("npm"), "ci", "--no-audit", "--no-fund", "--loglevel=error"], cwd=EXTENSION, log=log)
-        digest = source_hash(EXTENSION, EXTENSION_INPUTS)
+        # the extension also bundles the strategy core shared with the web app
+        digest = source_hash(EXTENSION, EXTENSION_INPUTS) + source_hash(FRONTEND, ["src/lib/trend-core"])
         if not force and EXTENSION_STAMP.exists() and EXTENSION_STAMP.read_text() == digest:
             info("Chrome extension up to date  (extension/dist)")
             return

@@ -13,6 +13,11 @@ launcher/             one-click production launcher (Start Trend.command / .bat)
 extension/            Chrome extension: the same strategy drawn on your live TradingView chart
 ```
 
+**Replay with alerts:** on `/strategy`, press **Replay with alerts** to play any day candle by candle
+(1× to 30×, step, scrub). The chart, trade list and skips show only what was known at that minute, and
+the same alerts as the extension fire as each candle closes: detail cards on the chart, a chime and,
+if you allow them, desktop notifications. Keys: Space play/pause, ←/→ step, Esc exit.
+
 **On TradingView:** the [Chrome extension](extension/README.md) applies v1/v2/v3 to the live
 1-minute NIFTY chart on tradingview.com, using the candles already on the page (no backend needed),
 and alerts you on every entry and exit (chart card, chime, desktop notification). `Start Trend`
