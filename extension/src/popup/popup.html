@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Trend</title>
+    <style>
+      :root {
+        --fg: #1f2328; --muted: #6e7781; --bg: #ffffff; --card: #f6f8fa; --edge: #d0d7de;
+        --accent: #c0661b; --up: #1f9d61; --down: #d63b3b;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { --fg: #e6edf3; --muted: #8b949e; --bg: #131722; --card: #1e222d; --edge: #2a2e39;
+          --accent: #f2c94c; --up: #3fbf7f; --down: #f0616d; }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; width: 320px; font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: var(--fg); background: var(--bg); }
+      header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--edge); }
+      header h1 { font-size: 15px; margin: 0; }
+      header label { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--muted); }
+      section { padding: 10px 14px; border-bottom: 1px solid var(--edge); }
+      h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+      .rs { display: grid; gap: 6px; }
+      .rs label { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 8px; border: 1px solid var(--edge);
+        border-radius: 8px; cursor: pointer; background: var(--card); }
+      .rs label:has(input:checked) { border-color: var(--accent); }
+      .rs input { grid-row: span 2; margin-top: 2px; accent-color: var(--accent); }
+      .rs small { color: var(--muted); line-height: 1.35; }
+      .layers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+      .layers label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+      input[type="checkbox"] { accent-color: var(--accent); }
+      #status { color: var(--muted); line-height: 1.45; }
+      #status b { color: var(--fg); }
+      .up { color: var(--up) !important; } .down { color: var(--down) !important; }
+      .hint { color: var(--muted); font-size: 12px; margin: 8px 0; line-height: 1.4; }
+      button { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--edge);
+        background: var(--card); color: var(--fg); cursor: pointer; }
+      button:hover { border-color: var(--accent); }
+      footer { padding: 8px 14px 12px; color: var(--muted); font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Trend</h1>
+      <label><input type="checkbox" id="enabled" /> On</label>
+    </header>
+    <section>
+      <h2>Rule set</h2>
+      <div class="rs" id="rulesets"></div>
+    </section>
+    <section>
+      <h2>Show on chart</h2>
+      <div class="layers">
+        <label><input type="checkbox" data-layer="levels" /> Levels</label>
+        <label><input type="checkbox" data-layer="trades" /> Trades</label>
+        <label><input type="checkbox" data-layer="skips" /> Skipped signals</label>
+        <label><input type="checkbox" data-layer="zones" /> S/R zones (v3)</label>
+        <label><input type="checkbox" data-layer="labels" /> Labels</label>
+        <label><input type="checkbox" id="panel" /> Info panel</label>
+      </div>
+    </section>
+    <section>
+      <h2>Alerts</h2>
+      <div class="layers">
+        <label><input type="checkbox" data-alert="enabled" /> Cards on chart</label>
+        <label><input type="checkbox" data-alert="notify" /> Desktop notifications</label>
+        <label><input type="checkbox" data-alert="sound" /> Sound</label>
+        <label><input type="checkbox" data-alert="zones" /> S/R zones (v3)</label>
+        <label><input type="checkbox" data-alert="skips" /> Skipped signals</label>
+      </div>
+      <p class="hint">Alerts fire when a candle closes: start line after 09:16, then every entry and exit.</p>
+      <button id="test" type="button">Send a test alert</button>
+    </section>
+    <section>
+      <h2>This tab</h2>
+      <div id="status">Open a TradingView chart (tradingview.com/chart) on the 1-minute timeframe.</div>
+    </section>
+    <footer>Reads the candles already on your TradingView chart. Nothing is sent anywhere. Not trading advice.</footer>
+    <script src="popup.js"></script>
+  </body>
+</html>

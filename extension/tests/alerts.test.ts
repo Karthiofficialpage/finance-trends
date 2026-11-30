@@ -1,0 +1,118 @@
+/**
+ * Replays sessions candle by candle, as the live chart sees them, and checks the alerts:
+ * the start line right after 09:16, every entry and exit exactly once, at the candle it happened.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { AlertTracker, collectAlerts, nextTriggers, type Alert } from "../src/core/alerts";
+import { RULESETS, runDay } from "../src/core/strategy";
+import type { Bar } from "../src/core/types";
+
+type Fixture = { days: { day: string; bars: number[][] }[] };
+const dir = join(__dirname, "fixtures");
+const load = (f: string): Fixture => JSON.parse(readFileSync(join(dir, f), "utf8"));
+const toBars = (rows: number[][]): Bar[] => rows.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
+
+/** Feeds a session one closed candle at a time; returns every alert with the candle it fired on. */
+function replay(bars: Bar[], rs: string, filter = { skips: true, zones: true }) {
+  const tracker = new AlertTracker();
+  const fired: { at: number; alert: Alert }[] = [];
+  // the chart is opened before 09:15: the first evaluation has no candles yet
+  tracker.update(`x|${rs}`, [], null, true);
+  for (let n = 2; n <= bars.length; n++) {
+    const closed = bars.slice(0, n);
+    const final = n === bars.length;
+    const r = runDay(closed, RULESETS[rs], final);
+    const doji = r === null;
+    const alerts = collectAlerts(
+      r,
+      {
+        ruleset: RULESETS[rs],
+        symbol: "NIFTY",
+        lastClose: closed[n - 1].close,
+        lastClosedTime: closed[n - 1].time,
+        openingTime: closed[1].time,
+        doji,
+        barTimes: closed.map((b) => b.time),
+      },
+      filter,
+    );
+    for (const a of tracker.update(`x|${rs}`, alerts, closed[n - 1].time, true)) fired.push({ at: closed[n - 1].time, alert: a });
+  }
+  return fired;
+}
+
+const fixture = existsSync(join(dir, "parity.real.json")) ? "parity.real.json" : "parity.synthetic.json";
+
+describe(`live replay (${fixture})`, () => {
+  const days = load(fixture).days.slice(0, 60);
+
+  it.each(Object.keys(RULESETS))("%s: one alert per event, on the candle it happens", (rs) => {
+    let checked = 0;
+    for (const d of days) {
+      const bars = toBars(d.bars);
+      const fired = replay(bars, rs);
+      const ids = fired.map((f) => f.alert.id);
+      expect(new Set(ids).size, `${d.day}: duplicate alert`).toBe(ids.length);
+      for (const f of fired) {
+        expect(f.at, `${d.day} ${f.alert.id} fired late`).toBe(f.alert.time);
+      }
+
+      const final = runDay(bars, RULESETS[rs], true);
+      if (!final) {
+        expect(ids).toEqual(["no-trade"]);
+        continue;
+      }
+      expect(fired[0].alert.id).toBe("start");
+      expect(fired[0].at).toBe(bars[1].time); // right after the 09:16 candle closes
+      for (const t of final.trades) {
+        expect(ids).toContain(`entry:${t.rule}:${t.entryTime}`);
+        expect(ids).toContain(`exit:${t.rule}:${t.entryTime}`);
+      }
+      const entries = ids.filter((i) => i.startsWith("entry:")).length;
+      expect(entries).toBe(final.trades.length);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+});
+
+describe("AlertTracker", () => {
+  const a = (id: string, time: number, kind: Alert["kind"] = "entry"): Alert => ({
+    id,
+    kind,
+    time,
+    tone: "neutral",
+    title: id,
+    summary: id,
+    details: [],
+    sticky: false,
+  });
+
+  it("does not replay the morning when a chart is opened mid-session", () => {
+    const t = new AlertTracker();
+    const alerts = [a("start", 100, "start"), a("entry:E1:200", 200), a("exit:E1:200", 260, "exit"), a("entry:E1:400", 400)];
+    const first = t.update("k", alerts, 460, true);
+    expect(first.map((x) => x.id)).toEqual(["entry:E1:400"]); // only the still-open trade
+    expect(first[0].catchUp).toBe(true);
+    expect(t.update("k", alerts, 520, true)).toEqual([]);
+    expect(t.update("k", [...alerts, a("exit:E1:400", 520, "exit")], 520, true).map((x) => x.id)).toEqual(["exit:E1:400"]);
+  });
+
+  it("stays quiet for a closed market and starts over on a new rule set", () => {
+    const t = new AlertTracker();
+    expect(t.update("v2", [a("entry:E1:200", 200)], 200, false)).toEqual([]);
+    expect(t.update("v3", [a("entry:E1:200", 200)], 200, true).map((x) => x.id)).toEqual(["entry:E1:200"]);
+  });
+});
+
+describe("nextTriggers", () => {
+  it("names the 15-pt lines around the price", () => {
+    // start line 1000: levels 950, 1000, 1050; price 1010 -> UP above 1015, DOWN below 985
+    const n = nextTriggers(1000, 1010, RULESETS.v2);
+    expect(n.up).toBe("green close 1,015.00 – 1,020.00 (level 1,000.00)");
+    expect(n.down).toBe("red close 985.00 – 980.00 (level 1,000.00)");
+    expect(nextTriggers(1000, 1030, RULESETS.v1).up).toBe("green close 1,065.00 or higher (level 1,050.00)");
+  });
+});

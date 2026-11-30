@@ -1,0 +1,258 @@
+/**
+ * Opening-combo 50-point grid strategy. Line-for-line port of backend/app/ml/strategy.py
+ * (rule IDs in comments match the rule book). tests/parity.test.ts runs both on the same candles.
+ *
+ * Differences, for live charts only (`final: false`): a trade still open at the last closed candle is
+ * returned as `open` instead of being closed there (X3 only applies once the session ends), and the
+ * start line is returned as soon as the two opening candles have closed.
+ */
+import type { Bar, Color, DayResult, OpenTrade, RuleSet, Side, Skip, Trade, ZoneResult } from "./types";
+import { GRID, TRIGGER, type Zone, ZoneTracker } from "./zones";
+
+export { GRID, TRIGGER };
+
+const BASE_RULES = ["S1", "S2", "S3", "L1", "E1", "E3", "X1", "X2", "X3", "X4"] as const;
+const ZONE_RULES = ["R1", "R2", "R3", "R4", "R5"] as const;
+
+export const RULESETS: Record<string, RuleSet> = {
+  v1: {
+    id: "v1",
+    name: "Original",
+    description: "Any close 15+ points past a level is an entry.",
+    ruleIds: BASE_RULES,
+    maxTriggerDistance: null,
+    zones: false,
+  },
+  v2: {
+    id: "v2",
+    name: "15-20 entry window",
+    description: "Entry only when the close is 15 to 20 points past the level. Bigger closes are skipped.",
+    ruleIds: [...BASE_RULES, "E2"],
+    maxTriggerDistance: 20,
+    zones: false,
+  },
+  v3: {
+    id: "v3",
+    name: "3rd resistance / support",
+    description: "v2, plus zones from rejected candles: wait after the 2nd occurrence, bet the other way on the 3rd.",
+    ruleIds: [...BASE_RULES, "E2", ...ZONE_RULES],
+    maxTriggerDistance: 20,
+    zones: true,
+  },
+};
+export const DEFAULT_RULESET = "v2";
+
+export function candleColor(open: number, close: number): Color {
+  if (close > open) return "green";
+  if (close < open) return "red";
+  return "doji";
+}
+
+const title = (c: Color) => c[0].toUpperCase() + c.slice(1);
+
+/** S2/S3: [combo, anchor price, description], or null when a doji makes the combo undefined. */
+export function openingAnchor(c1: Bar, c2: Bar): [[Color, Color], number, string] | null {
+  const combo: [Color, Color] = [candleColor(c1.open, c1.close), candleColor(c2.open, c2.close)];
+  if (combo.includes("doji")) return null;
+  const useLow = combo[1] === "green"; // R->G and G->G use the Low, G->R and R->R the High
+  return [combo, useLow ? c1.low : c1.high, `${title(combo[0])} ${useLow ? "Low" : "High"}`];
+}
+
+/** Nearest grid level above the close whose (level - 15) line this close crossed downward. */
+function downLevel(anchor: number, prevClose: number, close: number): number | null {
+  const k = Math.ceil((close + TRIGGER - anchor) / GRID);
+  const level = anchor + k * GRID;
+  return close <= level - TRIGGER && level - TRIGGER < prevClose ? level : null;
+}
+
+/** Nearest grid level below the close whose (level + 15) line this close crossed upward. */
+function upLevel(anchor: number, prevClose: number, close: number): number | null {
+  const k = Math.floor((close - TRIGGER - anchor) / GRID);
+  const level = anchor + k * GRID;
+  return prevClose < level + TRIGGER && level + TRIGGER <= close ? level : null;
+}
+
+/** E1: the 15-point trigger, in the direction of the candle's color. */
+function signal(anchor: number, o: number, prevClose: number, close: number): [Side, number] | null {
+  const color = candleColor(o, close);
+  if (color === "red") {
+    const lvl = downLevel(anchor, prevClose, close);
+    return lvl !== null ? ["down", lvl] : null;
+  }
+  if (color === "green") {
+    const lvl = upLevel(anchor, prevClose, close);
+    return lvl !== null ? ["up", lvl] : null;
+  }
+  return null;
+}
+
+/** The 50-point levels that cover the day's range (what the chart draws). */
+export function levelsFor(bars: Bar[], anchor: number): number[] {
+  const lo = Math.min(...bars.map((b) => b.low));
+  const hi = Math.max(...bars.map((b) => b.high));
+  const kLo = Math.floor((lo - TRIGGER - anchor) / GRID);
+  const kHi = Math.ceil((hi + TRIGGER - anchor) / GRID);
+  const out: number[] = [];
+  for (let k = kLo; k <= kHi; k++) out.push(anchor + k * GRID);
+  return out;
+}
+
+type Open = { side: Side; level: number; target: number; entryI: number; rule: "E1" | "R4" };
+
+const NUM = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (n: number) => NUM.format(n);
+const fmtG = (n: number) => String(n); // Python's {:g} for the small integers used here
+
+/** Apply the strategy to one session of 1-minute bars (sorted, starting with the 09:15 candle). */
+export function runDay(bars: Bar[], ruleset: RuleSet = RULESETS[DEFAULT_RULESET], final = true): DayResult | null {
+  const rs = ruleset;
+  // Live, the start line and levels are known once the 2 opening candles close (09:17);
+  // signals start from the 3rd candle. A finished day needs 3 candles, as in the Python.
+  if (bars.length < (final ? 3 : 2)) return null;
+  const opening = openingAnchor(bars[0], bars[1]);
+  if (opening === null) return null;
+  const [combo, anchor, src] = opening;
+
+  const times = bars.map((b) => b.time);
+  const o = bars.map((b) => b.open);
+  const h = bars.map((b) => b.high);
+  const lo = bars.map((b) => b.low);
+  const c = bars.map((b) => b.close);
+  const n = bars.length;
+  const trades: Trade[] = [];
+  const skipped: Skip[] = [];
+  let cur: Open | null = null;
+  const trackers = rs.zones
+    ? [new ZoneTracker("resistance", anchor, h, lo, c), new ZoneTracker("support", anchor, h, lo, c)]
+    : [];
+
+  const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"]) => {
+    trades.push({
+      side: t.side,
+      level: t.level,
+      target: t.target,
+      entryTime: times[t.entryI],
+      entryPrice: c[t.entryI],
+      exitTime: times[j],
+      exitPrice: px,
+      outcome,
+      rule: t.rule,
+    });
+  };
+  const skip = (side: Side, level: number, i: number, rule: string, reason: string) =>
+    skipped.push({ side, level, time: times[i], price: c[i], rule, reason });
+
+  for (let i = 2; i < n; i++) {
+    let exited = false;
+    if (cur !== null) {
+      const hit = cur.side === "down" ? lo[i] <= cur.target : h[i] >= cur.target;
+      const failed = cur.side === "down" ? c[i] > cur.level : c[i] < cur.level;
+      if (hit) {
+        closeTrade(cur, i, cur.target, "target"); // X1 (and X4: target wins a same-candle tie)
+        cur = null;
+        exited = true;
+      } else if (failed) {
+        closeTrade(cur, i, c[i], "failed"); // X2
+        cur = null;
+        exited = true;
+      }
+    }
+
+    const sig = signal(anchor, o[i], c[i - 1], c[i]);
+
+    // R3 is judged on the zones before this candle (a breakout candle also breaks them, R5)
+    let blocker: Zone | null = null;
+    if (trackers.length && sig !== null) {
+      const [side_, level_] = sig;
+      const entry_ = c[i];
+      const target_ = side_ === "down" ? level_ - GRID : level_ + GRID;
+      for (const tr of trackers) {
+        if ((tr.res && side_ === "up") || (!tr.res && side_ === "down")) blocker = tr.blocking(entry_, target_);
+      }
+    }
+
+    let third = null;
+    for (const tr of trackers) {
+      const t = tr.step(i);
+      if (t !== null && third === null) third = t;
+    }
+
+    if (exited) continue; // no new entries on the candle that closed a trade
+
+    if (third !== null) {
+      // R4
+      const z = third.zone;
+      const betSide: Side = z.res ? "down" : "up";
+      const what = z.res ? "resistance" : "support";
+      if (cur !== null) {
+        skip(betSide, z.edge, i, "E3", `3rd ${what} occurrence, but a trade was already open`);
+      } else {
+        const target = z.res ? c[i] - GRID : c[i] + GRID;
+        cur = { side: betSide, level: z.edge, target, entryI: i, rule: "R4" };
+        continue;
+      }
+    }
+
+    if (sig === null) continue;
+    const [side, level] = sig;
+
+    if (cur !== null) {
+      skip(side, level, i, "E3", "A trade was already open"); // E3
+      continue;
+    }
+
+    if (blocker !== null) {
+      // R3
+      const what = blocker.res ? "Resistance" : "Support";
+      skip(
+        side,
+        level,
+        i,
+        "R3",
+        `${what} zone ${fmt(blocker.bottom)}-${fmt(blocker.top)} has 2 occurrences, waiting for the 3rd`,
+      );
+      continue;
+    }
+
+    const dist = side === "up" ? c[i] - level : level - c[i];
+    const cap = rs.maxTriggerDistance;
+    if (cap !== null && dist > cap) {
+      skip(side, level, i, "E2", `Closed ${dist.toFixed(2)} pts past the level, over ${fmtG(cap)}`); // E2
+      continue;
+    }
+
+    const target = side === "down" ? level - GRID : level + GRID;
+    cur = { side, level, target, entryI: i, rule: "E1" };
+  }
+
+  let open: OpenTrade | null = null;
+  if (cur !== null) {
+    if (final) {
+      closeTrade(cur, n - 1, c[n - 1], "eod"); // X3
+    } else {
+      open = {
+        side: cur.side,
+        level: cur.level,
+        target: cur.target,
+        entryTime: times[cur.entryI],
+        entryPrice: c[cur.entryI],
+        rule: cur.rule,
+      };
+    }
+  }
+
+  const zones: ZoneResult[] = trackers
+    .flatMap((tr) => tr.finish(n - 1))
+    .map((z) => ({
+      kind: z.kind,
+      top: z.top,
+      bottom: z.bottom,
+      start: times[z.occurrences[0].i],
+      end: times[z.endI ?? n - 1],
+      endReason: z.end,
+      occurrences: z.occurrences.map((x) => ({ time: times[x.i], price: x.price, n: x.n })),
+    }))
+    .sort((a, b) => a.start - b.start);
+
+  return { ruleset: rs.id, combo, anchor, anchorSource: src, trades, open, skipped, zones };
+}

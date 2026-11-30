@@ -1,0 +1,115 @@
+# Trend for TradingView (Chrome extension)
+
+Draws the Trend strategy on your live TradingView chart: starting line, 50-point levels, entries,
+exits, skipped signals and (v3) resistance/support zones, plus a small panel with any open trade.
+It alerts you the moment a candle closes with something to act on: a detailed card on the chart,
+a chime, and a desktop notification. Pick the rule set (v1, v2, v3) in the extension's popup.
+
+This only tells you; it never places orders.
+
+It reads the candles that are already on your TradingView chart. It needs no API, no backend and no
+account, and it sends nothing anywhere. It only draws on a transparent layer above the chart, so your
+TradingView drawings and saved layouts are not touched.
+
+## Install
+
+The one-click launcher (`Start Trend.command` on macOS, `Start Trend.bat` on Windows) builds the
+extension into `extension/dist` every time its code changes, and prints the steps below on the first
+run. To build it by hand instead:
+
+```bash
+cd extension
+npm install
+npm run build
+```
+
+Then, once, in Chrome: `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick
+`extension/dist`. After rebuilding, click the reload icon on the extension's card and refresh the
+TradingView tab.
+
+## Use
+
+1. Open a chart on `tradingview.com/chart`, symbol **NIFTY** (NSE), timeframe **1 minute**.
+2. Click the Trend icon in Chrome's toolbar and choose a rule set. Toggle what is drawn.
+3. The panel (bottom-left of the chart) shows the starting line, any open trade with its target and
+   stop line, and the day's tally. Click its header to collapse it.
+
+## Alerts
+
+| When | Alert |
+|---|---|
+| 09:16 candle closes | **Start line set**: the opening combo, the 50-pt levels, and the exact closes that would trigger the next UP / DOWN entry |
+| An entry candle closes | **▲ UP / ▼ DOWN entry**: why (which level, by how many points), entry, target, the close that would make it wrong, rule |
+| The trade ends | **✓ Target hit / ✗ Stopped out / End of day**: points, minutes held, the day so far, the next triggers |
+| v3, 2nd rejection | **Resistance / support zone**: entries through it now wait; what a 3rd push would do |
+| optional | **Skipped signal**: which rule blocked it (E2 window, E3 trade open, R3 zone) |
+| doji opening | **No trades today** (S3) |
+
+- **Cards** stack in the chart's top-right corner. Entries and exits stay until you close them;
+  the rest fade after 30 seconds. The panel keeps the last few as "Recent alerts".
+- **Desktop notifications** come from Chrome. Clicking one brings the TradingView tab to the front.
+  If none appear, allow notifications for Google Chrome in macOS System Settings → Notifications
+  (or Windows Settings → System → Notifications). Use **Send a test alert** in the popup to check.
+- **Sound** plays a rising chime for UP entries, falling for DOWN, and two notes for an exit. Chrome
+  only allows sound after you have clicked once on the TradingView page.
+- **Each alert fires once.** If you open or reload the chart mid-session, it doesn't replay the morning;
+  it shows only a trade that is still open ("Open trade · …").
+- **Background tabs:** alerts keep working while the TradingView tab is in the background. After
+  about 5 minutes hidden, Chrome checks only once a minute, so an alert can arrive up to a minute
+  late. Keep the tab visible, for example in its own window, for the fastest alerts.
+
+How it behaves:
+
+- **From 09:17:** as soon as the 09:15 and 09:16 candles have closed, the start line and the 50-pt
+  grid are drawn and announced. Signals are checked from the 09:17 candle on.
+- **Today only:** it evaluates the session of the chart's last candle. If the 09:15 candle isn't
+  loaded yet, it asks TradingView for older candles automatically.
+- **Closed candles only:** while the market is open, the forming candle is ignored, so a signal only
+  appears once its candle closes. A trade still open is shown as open, not closed at the last candle.
+  The rule book's X3 (close at end of day) only applies after 15:29.
+- **Delayed data:** TradingView's free NIFTY data is 15 minutes delayed, and so is everything drawn.
+- **Time zone:** the panel shows IST. The chart's time axis follows your TradingView time zone setting.
+
+## How it works
+
+| Path | What |
+|---|---|
+| `src/core/` | the strategy: a line-for-line TypeScript port of `backend/app/ml/strategy.py` and `zones.py` |
+| `src/page/tv.ts` | the only file that touches TradingView's internal (undocumented) chart objects |
+| `src/page/main.ts` | page script: reads candles every second, runs the rules, repaints |
+| `src/page/overlay.ts`, `panel.ts` | the canvas overlay and the info card |
+| `src/core/alerts.ts` | which alerts a result contains, and which ones are new (tested by replaying real days minute by minute) |
+| `src/page/alerts-ui.ts` | the alert cards and the chime |
+| `src/background.ts` | service worker that shows the desktop notifications |
+| `src/content/bridge.ts` | passes settings from `chrome.storage` to the page, status back to the popup |
+| `src/popup/` | rule set picker and layer toggles |
+
+TradingView has no public API for this. `src/page/tv.ts` uses the objects the chart page itself runs
+on. If a TradingView update breaks the extension, the panel says "Can't read this chart's candles",
+and that file is the place to fix it.
+
+## Keeping the rules in sync
+
+The rules exist twice: in Python (the web app) and in TypeScript (here). After changing a rule or
+adding a rule set:
+
+1. Make the same change in `src/core/` (and add the rule set to `RULESETS` in `strategy.ts`).
+2. Regenerate the fixture and run the parity test:
+
+   ```bash
+   cd backend && uv run python -m scripts.export_parity_fixture --real 500
+   cd ../extension && npm test
+   ```
+
+   `parity.synthetic.json` (generated candles) is committed and runs in CI.
+   `--real N` also writes `parity.real.json` from N random days in `backend/data`. That file is
+   git-ignored because it contains market data.
+
+The test compares every trade, skip and zone exactly, for every rule set.
+
+## Develop
+
+```bash
+npm run watch      # rebuild on save
+npm run check      # typecheck + tests + build
+```

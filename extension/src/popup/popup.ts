@@ -1,0 +1,99 @@
+import { RULESETS } from "../core/strategy";
+import { normalizeSettings, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
+
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
+const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+let settings: Settings;
+const TV_CHART = /^https:\/\/([a-z0-9-]+\.)?tradingview\.com\/chart/;
+
+async function save(patch: Partial<Settings>) {
+  settings = { ...settings, ...patch };
+  await chrome.storage.sync.set({ [STORAGE_KEY]: settings });
+}
+
+function renderRulesets() {
+  $("#rulesets").innerHTML = Object.values(RULESETS)
+    .map(
+      (rs) => `<label>
+        <input type="radio" name="rs" value="${rs.id}" ${rs.id === settings.ruleset ? "checked" : ""} />
+        <b>${esc(rs.id)} · ${esc(rs.name)}</b>
+        <small>${esc(rs.description)}</small>
+      </label>`,
+    )
+    .join("");
+  document.querySelectorAll<HTMLInputElement>('input[name="rs"]').forEach((el) =>
+    el.addEventListener("change", () => void save({ ruleset: el.value }).then(refreshStatus)),
+  );
+}
+
+function bindToggles() {
+  const enabled = $<HTMLInputElement>("#enabled");
+  enabled.checked = settings.enabled;
+  enabled.addEventListener("change", () => void save({ enabled: enabled.checked }).then(refreshStatus));
+
+  const panel = $<HTMLInputElement>("#panel");
+  panel.checked = settings.panel;
+  panel.addEventListener("change", () => void save({ panel: panel.checked }));
+
+  document.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((el) => {
+    const k = el.dataset.layer as keyof Layers;
+    el.checked = settings.layers[k];
+    el.addEventListener("change", () => void save({ layers: { ...settings.layers, [k]: el.checked } }));
+  });
+
+  document.querySelectorAll<HTMLInputElement>("input[data-alert]").forEach((el) => {
+    const k = el.dataset.alert as keyof AlertSettings;
+    el.checked = settings.alerts[k];
+    el.addEventListener("change", () => void save({ alerts: { ...settings.alerts, [k]: el.checked } }));
+  });
+
+  $<HTMLButtonElement>("#test").addEventListener("click", async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const box = $("#status");
+    if (!tab?.id || !TV_CHART.test(tab.url ?? "")) {
+      box.textContent = "Open your TradingView chart tab first, then send the test from there.";
+      return;
+    }
+    try {
+      await chrome.tabs.sendMessage(tab.id, { type: "trend-test" });
+      box.textContent = "Test sent. No desktop notification? Allow notifications for Chrome in your system settings.";
+    } catch {
+      box.textContent = "Reload the TradingView tab to start the extension there.";
+    }
+  });
+}
+
+async function refreshStatus() {
+  const box = $("#status");
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id || !TV_CHART.test(tab.url ?? "")) return;
+  // give the page a moment to apply a just-changed setting
+  await new Promise((r) => setTimeout(r, 400));
+  try {
+    const s = (await chrome.tabs.sendMessage(tab.id, { type: "trend-status" })) as Status | undefined;
+    if (!s) return;
+    const pts = s.points ?? 0;
+    box.innerHTML = [
+      `<b>${esc(s.symbol ?? "")}</b> ${esc(s.message)}`,
+      s.state === "ok"
+        ? `${s.trades} closed trade${s.trades === 1 ? "" : "s"}, <b class="${pts >= 0 ? "up" : "down"}">${pts >= 0 ? "+" : ""}${pts.toFixed(2)} pts</b>`
+        : "",
+      s.open ? `Open: <b>${esc(s.open)}</b>` : "",
+    ]
+      .filter(Boolean)
+      .join("<br>");
+  } catch {
+    box.textContent = "Reload the TradingView tab to start the extension there.";
+  }
+}
+
+async function main() {
+  const got = await chrome.storage.sync.get(STORAGE_KEY);
+  settings = normalizeSettings(got[STORAGE_KEY]);
+  renderRulesets();
+  bindToggles();
+  await refreshStatus();
+}
+
+void main();
