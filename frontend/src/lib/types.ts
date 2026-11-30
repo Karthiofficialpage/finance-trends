@@ -54,11 +54,12 @@ export type DaySummary = {
 
 export type DayDetail = {
   ruleset: string;
+  tolerance: boolean; // X5 near-miss target switch
   summary: DaySummary;
   anchor: number | null;
   anchor_source: string | null;
   note: string | null;
-  rules: { grid: number; trigger: number; max_trigger_distance: number | null };
+  rules: { grid: number; trigger: number; max_trigger_distance: number | null; target_tolerance: number };
   levels: number[];
   bars: Bar[];
   trades: Trade[];
@@ -72,6 +73,7 @@ export type DaysIndex = { first: string | null; last: string | null; count: numb
 
 export type MonthSummary = {
   ruleset: string;
+  tolerance: boolean;
   month: string;
   days: DaySummary[];
   trades: number;
@@ -84,7 +86,7 @@ export type MonthSummary = {
 
 export type RuleSet = { id: string; name: string; description: string; rule_ids: string[]; is_default: boolean; tracks_zones: boolean };
 
-export type Rule = { id: string; title: string; detail: string; added: string; note: string | null; rulesets: string[] };
+export type Rule = { id: string; title: string; detail: string; added: string; note: string | null; rulesets: string[]; optional: boolean };
 
 export type RuleCategory = { id: string; name: string; summary: string; rules: Rule[] };
 

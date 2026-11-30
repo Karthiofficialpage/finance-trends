@@ -50,6 +50,40 @@ def test_down_trade_hits_target() -> None:
     assert t.points == 34
 
 
+def test_down_trade_near_miss_within_tolerance_hits_target() -> None:
+    # low 41.5 stops 1.5 pts short of target 40 -> counts as a touch, exit at the low
+    res = run_day(_day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 41.5, 45)]))
+    assert res is not None
+    (t,) = res.trades
+    assert (t.outcome, t.exit_price) == (Outcome.TARGET, 41.5)
+    assert t.points == 32.5
+
+
+def test_down_trade_miss_beyond_tolerance_stays_open() -> None:
+    # low 42.5 is 2.5 pts short of target 40 -> not a touch, closed at end of day
+    res = run_day(_day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 42.5, 45)]))
+    assert res is not None
+    (t,) = res.trades
+    assert t.outcome is Outcome.EOD
+
+
+def test_near_miss_needs_exact_touch_when_x5_is_off() -> None:
+    res = run_day(
+        _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 41.5, 45)]), tolerance=False
+    )
+    assert res is not None
+    (t,) = res.trades
+    assert t.outcome is Outcome.EOD
+
+
+def test_up_trade_near_miss_within_tolerance_hits_target() -> None:
+    # anchor 101 (green->red, 1st High) -> levels 101, 151; green close 117 crosses 116 -> UP, target 151
+    res = run_day(_day([(95, 101, 94, 100), (100, 100, 96, 97), (100, 118, 99, 117), (117, 149, 116, 140)]))
+    assert res is not None
+    (t,) = res.trades
+    assert (t.side, t.target, t.outcome, t.exit_price) == (Side.UP, 151, Outcome.TARGET, 149)
+
+
 def test_down_trade_fails_on_close_back_above_level() -> None:
     res = run_day(
         _day(

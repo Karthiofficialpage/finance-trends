@@ -13,10 +13,13 @@ E2  (v2+) The trigger close must be at most 20 points past the level; bigger clo
 E3  One trade at a time: signals while a trade is open are skipped.
 R1-R5 (v3) Resistance/support: repeated rejections past the same ±15 line; see `app.ml.zones`.
     R4 bets the other way at a zone's 3rd occurrence.
-X1  Right: price touches the target (next level 50 pts away; for R4 bets, 50 pts from entry).
+X1  Right: a candle's low (DOWN) / high (UP) touches the target (next level 50 pts away; for R4 bets,
+    50 pts from entry). The close does not matter.
 X2  Wrong: a candle closes back across the broken level (for R4 bets, beyond the zone's extreme).
 X3  End of day: still open at the last candle, closed there.
 X4  If one candle both touches the target and closes back across, it counts as Right.
+X5  (optional, on by default, any rule set) A low/high within 2 pts of the target counts as a touch;
+    the exit is then at that low/high.
 """
 
 from dataclasses import dataclass, field
@@ -29,6 +32,7 @@ from app.ml.zones import Zone, ZoneEnd, ZoneKind, ZoneTracker
 
 GRID = 50.0
 TRIGGER = 15.0
+TARGET_TOLERANCE = 2.0  # X5: a wick this close to the target counts as a touch
 
 
 class Color(StrEnum):
@@ -79,7 +83,7 @@ RULESETS: dict[str, RuleSet] = {
         zones=True,
     ),
 }
-DEFAULT_RULESET = "v2"
+DEFAULT_RULESET = "v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,9 +211,13 @@ class _Open:
     rule: str
 
 
-def run_day(bars: pd.DataFrame, ruleset: RuleSet | None = None) -> DayResult | None:
-    """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted)."""
+def run_day(bars: pd.DataFrame, ruleset: RuleSet | None = None, tolerance: bool = True) -> DayResult | None:
+    """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted).
+
+    `tolerance` switches the optional X5 near-miss rule (on by default, works with every rule set).
+    """
     rs = ruleset or RULESETS[DEFAULT_RULESET]
+    tol = TARGET_TOLERANCE if tolerance else 0.0
     if len(bars) < 3:
         return None
     opening = opening_anchor(bars.iloc[0], bars.iloc[1])
@@ -247,10 +255,13 @@ def run_day(bars: pd.DataFrame, ruleset: RuleSet | None = None) -> DayResult | N
     for i in range(2, n):
         exited = False
         if cur is not None:
-            hit = lo[i] <= cur.target if cur.side is Side.DOWN else h[i] >= cur.target
+            if cur.side is Side.DOWN:
+                hit, reached = lo[i] <= cur.target + tol, max(lo[i], cur.target)
+            else:
+                hit, reached = h[i] >= cur.target - tol, min(h[i], cur.target)
             failed = c[i] > cur.level if cur.side is Side.DOWN else c[i] < cur.level
-            if hit:  # X1 (and X4: target wins a same-candle tie)
-                close_trade(cur, i, cur.target, Outcome.TARGET)
+            if hit:  # X1/X5 (and X4: target wins a same-candle tie)
+                close_trade(cur, i, reached, Outcome.TARGET)
                 cur, exited = None, True
             elif failed:  # X2
                 close_trade(cur, i, c[i], Outcome.FAILED)
@@ -357,11 +368,11 @@ def run_day(bars: pd.DataFrame, ruleset: RuleSet | None = None) -> DayResult | N
     return DayResult(times[0].normalize(), rs.id, combo, anchor, src, trades, skipped, zones)
 
 
-def run(bars: pd.DataFrame, ruleset: RuleSet | None = None) -> list[DayResult]:
+def run(bars: pd.DataFrame, ruleset: RuleSet | None = None, tolerance: bool = True) -> list[DayResult]:
     """Run every session in a multi-day 1-minute OHLC frame."""
     results = []
     for _, day in bars.groupby(pd.DatetimeIndex(bars.index).normalize()):
-        res = run_day(day, ruleset)
+        res = run_day(day, ruleset, tolerance)
         if res is not None:
             results.append(res)
     return results

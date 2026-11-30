@@ -109,7 +109,12 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
         "bars": [
             [epoch(t), o, h, lo, c] for t, o, h, lo, c in bars[["open", "high", "low", "close"]].itertuples()
         ],
-        "results": {rs: result_json(run_day(bars, RULESETS[rs])) for rs in RULESETS},
+        # "v1" = X5 near-miss rule on (default), "v1/exact" = X5 off
+        "results": {
+            f"{rs}{'' if tol else '/exact'}": result_json(run_day(bars, RULESETS[rs], tol))
+            for rs in RULESETS
+            for tol in (True, False)
+        },
     }
 
 

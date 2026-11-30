@@ -65,8 +65,8 @@ class BarStore:
         nxt = self._days[i + 1] if i + 1 < len(self._days) else None
         return prev, nxt
 
-    def result(self, d: date, ruleset: str = DEFAULT_RULESET) -> DayResult | None:
-        return self._result(d, ruleset)
+    def result(self, d: date, ruleset: str = DEFAULT_RULESET, tolerance: bool = True) -> DayResult | None:
+        return self._result(d, ruleset, tolerance)
 
-    def _compute(self, d: date, ruleset: str) -> DayResult | None:
-        return run_day(self.bars(d), RULESETS[ruleset])
+    def _compute(self, d: date, ruleset: str, tolerance: bool) -> DayResult | None:
+        return run_day(self.bars(d), RULESETS[ruleset], tolerance)

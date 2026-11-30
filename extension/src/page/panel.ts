@@ -34,6 +34,7 @@ const CSS = `
 
 export type PanelInfo = {
   ruleset: string;
+  tolerance: boolean; // X5 near-miss target
   headline: string; // e.g. "Live · 11:42" or the reason nothing is drawn
   live: boolean;
   result: DayResult | null;
@@ -134,7 +135,7 @@ export class Panel {
       <div class="card ${this.collapsed ? "collapsed" : ""}">
         <div class="head"><span class="dot ${info.live ? "live" : ""}"></span>Trend
           <span class="bell" title="Alerts ${info.alerts ? "on" : "off"}">${info.alerts ? "🔔" : "🔕"}</span>
-          <span class="v">${esc(rs ? `${rs.id} · ${rs.name}` : info.ruleset)} ${this.collapsed ? "▸" : "▾"}</span></div>
+          <span class="v">${esc(rs ? `${rs.id} · ${rs.name}` : info.ruleset)}${info.tolerance ? " + X5" : ""} ${this.collapsed ? "▸" : "▾"}</span></div>
         <div class="body">${rows.join("")}</div>
       </div>`;
   }

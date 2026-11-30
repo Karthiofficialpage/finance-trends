@@ -14,9 +14,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { dayLabel } from "@/lib/format";
+import { strategyHref } from "@/lib/strategy-url";
 
 type Props = {
   ruleset: string;
+  tolerance: boolean;
   current: string;
   days: string[];
   prev: string | null;
@@ -28,8 +30,8 @@ const toDate = (d: string) => new Date(`${d}T00:00:00`);
 const toKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-export function DayPicker({ ruleset, current, days, prev, next, samples }: Props) {
-  const href = (d: string) => `/strategy?day=${d}&rules=${ruleset}` as const;
+export function DayPicker({ ruleset, tolerance, current, days, prev, next, samples }: Props) {
+  const href = (d: string) => strategyHref(d, ruleset, tolerance);
   const router = useRouter();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
@@ -45,7 +47,7 @@ export function DayPicker({ ruleset, current, days, prev, next, samples }: Props
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prev, next, router, ruleset]);
+  }, [prev, next, router, ruleset, tolerance]);
 
   return (
     <div className="flex flex-col gap-3">

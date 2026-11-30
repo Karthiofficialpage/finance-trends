@@ -21,10 +21,15 @@ const toBars = (rows: number[][]): Bar[] =>
 describe.each(files)("%s", (file) => {
   const fx: Fixture = JSON.parse(readFileSync(join(dir, file), "utf8"));
 
-  it.each(Object.keys(RULESETS))("rule set %s matches Python on every day", (rs) => {
+  const cases = Object.keys(RULESETS).flatMap((rs) => [
+    [rs, true],
+    [rs, false],
+  ]) as [string, boolean][];
+  it.each(cases)("rule set %s (X5 near-miss %s) matches Python on every day", (rs, tolerance) => {
+    const key = tolerance ? rs : `${rs}/exact`;
     let compared = 0;
     for (const d of fx.days) {
-      const res = runDay(toBars(d.bars), RULESETS[rs]);
+      const res = runDay(toBars(d.bars), RULESETS[rs], true, tolerance);
       const got = res && {
         combo: res.combo,
         anchor: res.anchor,
@@ -33,7 +38,7 @@ describe.each(files)("%s", (file) => {
         skipped: res.skipped,
         zones: res.zones,
       };
-      expect(got, `${d.day} ${rs}`).toEqual(d.results[rs]);
+      expect(got, `${d.day} ${key}`).toEqual(d.results[key]);
       compared++;
     }
     expect(compared).toBe(fx.days.length);

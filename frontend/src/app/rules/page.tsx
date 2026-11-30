@@ -98,6 +98,7 @@ async function Book() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-medium">{r.title}</h3>
                       {r.added === latest && <Badge className="bg-level text-black">New</Badge>}
+                      {r.optional && <Badge variant="outline">Optional · on by default</Badge>}
                     </div>
                     <p className="max-w-[70ch] text-sm text-muted-foreground">{r.detail}</p>
                     {r.note && <p className="text-xs text-muted-foreground">{r.note}</p>}

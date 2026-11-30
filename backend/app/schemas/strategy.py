@@ -72,6 +72,7 @@ class StrategyRules(BaseModel):
     grid: float
     trigger: float
     max_trigger_distance: float | None
+    target_tolerance: float  # X5: 0 when switched off
 
 
 class RuleSetOut(BaseModel):
@@ -85,6 +86,7 @@ class RuleSetOut(BaseModel):
 
 class DayDetail(BaseModel):
     ruleset: str
+    tolerance: bool
     summary: DaySummary
     anchor: float | None
     anchor_source: str | None
@@ -108,6 +110,7 @@ class DaysIndex(BaseModel):
 
 class MonthSummary(BaseModel):
     ruleset: str
+    tolerance: bool
     month: str
     days: list[DaySummary]
     trades: int
@@ -124,7 +127,8 @@ class RuleOut(BaseModel):
     detail: str
     added: date
     note: str | None
-    rulesets: list[str]  # rule sets that enforce this rule
+    rulesets: list[str]  # rule sets that enforce this rule (all of them for an optional rule)
+    optional: bool = False  # on/off switch (`tolerance` query param for X5), independent of the rule set
 
 
 class CategoryOut(BaseModel):

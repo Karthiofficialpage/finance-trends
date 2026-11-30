@@ -14,6 +14,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDay, getDays, getMonth, getRuleBook } from "@/lib/api";
+import { strategyHref } from "@/lib/strategy-url";
 import { dayLabel, monthLabel, price, signed, tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DayDetail, DaySummary, MonthSummary, RuleBook, RuleSet } from "@/lib/types";
@@ -49,7 +50,8 @@ export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
 }
 
 async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchParams">) {
-  const { day, rules } = await searchParams;
+  const { day, rules, x5 } = await searchParams;
+  const tolerance = x5 !== "off";
   let index, book: RuleBook;
   try {
     [index, book] = await Promise.all([getDays(), getRuleBook()]);
@@ -81,8 +83,8 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
 
   // the same day and month under every rule set, for the comparison
   const [details, months] = await Promise.all([
-    Promise.all(book.rulesets.map((r) => getDay(current, r.id, book.engine))),
-    Promise.all(book.rulesets.map((r) => getMonth(month, r.id, book.engine))),
+    Promise.all(book.rulesets.map((r) => getDay(current, r.id, tolerance, book.engine))),
+    Promise.all(book.rulesets.map((r) => getMonth(month, r.id, tolerance, book.engine))),
   ]);
   const at = book.rulesets.findIndex((r) => r.id === ruleset);
   const detail = details[at];
@@ -92,13 +94,14 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
       <div className="flex flex-col gap-3">
         <DayPicker
           ruleset={ruleset}
+          tolerance={tolerance}
           current={current}
           days={index.days}
           prev={detail.prev_date}
           next={detail.next_date}
           samples={pickSamples(index.days)}
         />
-        <RulesetSwitch day={current} current={ruleset} rulesets={book.rulesets} />
+        <RulesetSwitch day={current} current={ruleset} rulesets={book.rulesets} tolerance={tolerance} />
       </div>
       {requested && requested !== current && (
         <Alert>
@@ -123,8 +126,9 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
         days={details.map((d) => d.summary)}
         months={months}
         dayDate={current}
+        tolerance={tolerance}
       />
-      <MonthStrip month={months[at]} current={current} ruleset={ruleset} />
+      <MonthStrip month={months[at]} current={current} ruleset={ruleset} tolerance={tolerance} />
       <p className="text-xs text-muted-foreground">
         Data: 9 Jan 2015 → 15 May 2026 from the historical NIFTY 50 file, Nov 2026 from Yahoo Finance (^NSEI). Times in
         IST. Points are before brokerage and slippage. {index.count.toLocaleString("en-IN")} trading days available.
@@ -185,12 +189,14 @@ function Compare({
   days,
   months,
   dayDate,
+  tolerance,
 }: {
   rulesets: RuleSet[];
   current: string;
   days: DaySummary[];
   months: MonthSummary[];
   dayDate: string;
+  tolerance: boolean;
 }) {
   const winRate = (r: Row) => (r.right + r.wrong ? `${Math.round((100 * r.right) / (r.right + r.wrong))}%` : "—");
   const metrics: { label: string; cell: (r: Row) => React.ReactNode }[] = [
@@ -238,7 +244,8 @@ function Compare({
       <CardHeader>
         <CardTitle>Rule sets on the same data</CardTitle>
         <CardDescription>
-          {rulesets.map((r) => `${r.id}: ${r.description}`).join(" ")}
+          {rulesets.map((r) => `${r.id}: ${r.description}`).join(" ")} X5 near-miss target is{" "}
+          {tolerance ? "on" : "off"} for all.
         </CardDescription>
         <CardAction>
           <Button variant="outline" size="sm" asChild>
@@ -256,13 +263,27 @@ function Compare({
   );
 }
 
-function MonthStrip({ month, current, ruleset }: { month: MonthSummary; current: string; ruleset: string }) {
+function MonthStrip({
+  month,
+  current,
+  ruleset,
+  tolerance,
+}: {
+  month: MonthSummary;
+  current: string;
+  ruleset: string;
+  tolerance: boolean;
+}) {
   const max = Math.max(1, ...month.days.map((d) => Math.abs(d.net_points)));
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          {monthLabel(month.month)} <span className="font-mono text-sm font-normal text-muted-foreground">· {ruleset}</span>
+          {monthLabel(month.month)}{" "}
+          <span className="font-mono text-sm font-normal text-muted-foreground">
+            · {ruleset}
+            {tolerance ? " + X5" : ""}
+          </span>
         </CardTitle>
         <CardDescription className="tabular-nums">
           {month.trades} trades · {month.right} right · {month.wrong} wrong · {month.eod} open · {month.skipped} skipped ·{" "}
@@ -273,7 +294,7 @@ function MonthStrip({ month, current, ruleset }: { month: MonthSummary; current:
         {month.days.map((d) => (
           <Link
             key={d.date}
-            href={`/strategy?day=${d.date}&rules=${ruleset}`}
+            href={strategyHref(d.date, ruleset, tolerance)}
             aria-current={d.date === current ? "page" : undefined}
             className="flex flex-col gap-1.5 rounded-lg border bg-background px-2.5 py-2 text-xs transition-colors hover:bg-muted aria-[current=page]:border-foreground/60 aria-[current=page]:bg-muted"
           >

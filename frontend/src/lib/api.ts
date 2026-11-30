@@ -61,16 +61,20 @@ export async function getDays(): Promise<DaysIndex> {
  * Past sessions never change for a given engine version, so results are cached for long.
  * `engine` (from the rule book) is part of the cache key: changing the strategy code invalidates them.
  */
-export async function getDay(day: string, ruleset: string, engine: string): Promise<DayDetail> {
+export async function getDay(day: string, ruleset: string, tolerance: boolean, engine: string): Promise<DayDetail> {
   "use cache";
   cacheLife("hours");
-  return get<DayDetail>(`/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&v=${engine}`);
+  return get<DayDetail>(
+    `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&tolerance=${tolerance}&v=${engine}`,
+  );
 }
 
-export async function getMonth(month: string, ruleset: string, engine: string): Promise<MonthSummary> {
+export async function getMonth(month: string, ruleset: string, tolerance: boolean, engine: string): Promise<MonthSummary> {
   "use cache";
   cacheLife("hours");
-  return get<MonthSummary>(`/strategy/months/${month}?ruleset=${encodeURIComponent(ruleset)}&v=${engine}`);
+  return get<MonthSummary>(
+    `/strategy/months/${month}?ruleset=${encodeURIComponent(ruleset)}&tolerance=${tolerance}&v=${engine}`,
+  );
 }
 
 /** Cached briefly: it carries the engine version that keys every other cached result. */

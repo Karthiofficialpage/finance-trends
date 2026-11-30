@@ -110,7 +110,7 @@ function start() {
       summary: `Alerts work. Entries and exits for ${settings.ruleset} will look like this, the moment their candle closes.`,
       details: [
         ["Chart", tv.symbol()],
-        ["Rule set", `${settings.ruleset} · ${RULESETS[settings.ruleset].name}`],
+        ["Rule set", `${settings.ruleset} · ${RULESETS[settings.ruleset].name}${settings.targetTolerance ? " + X5" : ""}`],
         ["Status", headline || "waiting for candles"],
       ],
       sticky: false,
@@ -148,7 +148,7 @@ function start() {
       if (!settings.panel) return panel.destroy();
       panel.render(
         container,
-        { ruleset: settings.ruleset, headline: text, live, result, lastClose, recent, alerts: settings.alerts.enabled },
+        { ruleset: settings.ruleset, tolerance: settings.targetTolerance, headline: text, live, result, lastClose, recent, alerts: settings.alerts.enabled },
         tv.isDark(),
       );
     };
@@ -166,7 +166,7 @@ function start() {
     }
     const forming = tv.marketOpen();
     const last = read.bars[read.bars.length - 1];
-    const key = `${settings.ruleset}|${JSON.stringify(settings.layers)}|${JSON.stringify(settings.alerts)}|${symbol}|${read.bars.length}|${last?.time}|${last?.close}|${forming}`;
+    const key = `${settings.ruleset}|${settings.targetTolerance}|${JSON.stringify(settings.layers)}|${JSON.stringify(settings.alerts)}|${symbol}|${read.bars.length}|${last?.time}|${last?.close}|${forming}`;
 
     if (key !== dataKey) {
       dataKey = key;
@@ -189,7 +189,7 @@ function start() {
       }
 
       const rs = RULESETS[settings.ruleset];
-      const result = runDay(s.bars, rs, s.final);
+      const result = runDay(s.bars, rs, s.final, settings.targetTolerance);
       const lastBar = s.bars[s.bars.length - 1] ?? null;
       const date = istDate((s.bars[0] ?? s.forming)!.time);
       const doji = s.bars.length >= 2 && openingAnchor(s.bars[0], s.bars[1]) === null;
