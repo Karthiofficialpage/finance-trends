@@ -39,17 +39,19 @@ TradingView tab.
 
 ## Alerts
 
+Alerts are **order instructions**, one per entry and one per exit, fired when the candle closes:
+
 | When | Alert |
 |---|---|
-| 09:16 candle closes | **Start line set**: the opening combo, the 50-pt levels, and the exact closes that would trigger the next UP / DOWN entry |
-| An entry candle closes | **▲ UP / ▼ DOWN entry**: why (which level, by how many points), entry, target, the close that would make it wrong, rule |
-| The trade ends | **✓ Target hit / ✗ Stopped out / End of day**: points, minutes held, the day so far, the next triggers |
-| v3, 2nd rejection | **Resistance / support zone**: entries through it now wait; what a 3rd push would do |
-| optional | **Skipped signal**: which rule blocked it (E2 window, E3 trade open, R3 zone) |
-| doji opening | **No trades today** (S3) |
+| An entry candle closes | **BUY · Enter long** or **SELL · Enter short**: entry price, target (+points), stop line (−points: exit when a candle *closes* past it), reward : risk, and why |
+| The trade ends | **SELL · Exit long** or **BUY · Exit short**, with *target hit*, *stop hit* or *end of day*: the result in points, entry → exit, minutes held, today's total, and why |
 
-- **Cards** stack in the chart's top-right corner. Entries and exits stay until you close them;
-  the rest fade after 30 seconds. The panel keeps the last few as "Recent alerts".
+Optional extras (off by default, under "Also alert" in the popup): the start line at 09:16, v3
+resistance / support zones, and skipped signals.
+
+- **Cards** sit in the chart's top-right corner: the newest alert in full, older ones collapsed to one
+  line (action, time, price or points). Entries and exits stay until you close them; the optional
+  extras fade after 30 seconds. The panel keeps the last few as "Recent alerts".
 - **Desktop notifications** come from Chrome. Clicking one brings the TradingView tab to the front.
   If none appear, allow notifications for Google Chrome in macOS System Settings → Notifications
   (or Windows Settings → System → Notifications). Use **Send a test alert** in the popup to check.

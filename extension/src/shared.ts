@@ -10,7 +10,8 @@ export type Layers = {
 };
 
 export type AlertSettings = {
-  enabled: boolean; // cards on the chart (entries, exits, start line)
+  enabled: boolean; // cards on the chart: every entry and exit
+  start: boolean; // also: the start line after 09:16 (and "no trades today")
   notify: boolean; // Chrome / desktop notifications
   sound: boolean;
   skips: boolean; // also alert on signals that were not taken
@@ -30,7 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ruleset: DEFAULT_RULESET,
   layers: { levels: true, trades: true, skips: true, zones: true, labels: true },
   panel: true,
-  alerts: { enabled: true, notify: true, sound: true, skips: false, zones: true },
+  alerts: { enabled: true, notify: true, sound: true, start: false, skips: false, zones: false },
 };
 
 export function normalizeSettings(raw: unknown): Settings {

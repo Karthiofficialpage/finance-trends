@@ -226,7 +226,7 @@ function start() {
         },
         settings.alerts,
       );
-      const trackKey = `${symbol}|${s.day}|${rs.id}|${settings.alerts.skips}|${settings.alerts.zones}`;
+      const trackKey = `${symbol}|${s.day}|${rs.id}|${settings.alerts.start}|${settings.alerts.skips}|${settings.alerts.zones}`;
       deliver(tracker.update(trackKey, alerts, lastBar?.time ?? null, live), tv, symbol);
       show(text, result);
 
