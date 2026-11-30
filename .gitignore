@@ -44,5 +44,10 @@ next-env.d.ts
 
 # One-click launcher: logs and shareable zips
 backend/logs/
+extension/logs/
 frontend/logs/
 dist/
+
+# Chrome extension: build output and the real-data parity fixture (market data)
+extension/dist/
+extension/tests/fixtures/parity.real.json

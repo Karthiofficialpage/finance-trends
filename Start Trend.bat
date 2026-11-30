@@ -1,5 +1,6 @@
 @echo off
 rem Double-click to run Trend (production build) on Windows.
+rem Also builds the Chrome extension for TradingView into extension\dist (see extension\README.md).
 rem Needs Node.js 20.9+; installs uv (which brings Python) on first run if it is missing.
 setlocal
 title Trend

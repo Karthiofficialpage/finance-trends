@@ -4,7 +4,8 @@ Started by `Start Trend.command` (macOS) or `Start Trend.bat` (Windows) through
 `uv run --project backend`, so it runs on the backend's Python and its dependencies are installed.
 Standard library only.
 
-    python launcher/launch.py            build what's stale, start API + web, open the browser
+    python launcher/launch.py            build what's stale (app + Chrome extension), start API + web,
+                                         open the browser
     python launcher/launch.py --rebuild  force a fresh frontend build
     python launcher/launch.py package    zip the project (+ market data) to share with friends
 
@@ -13,6 +14,7 @@ Logs are JSON Lines, one object per line, all written through `JsonlLog` below:
     backend/logs/setup.jsonl   data preparation
     frontend/logs/ui.jsonl     UI server + browser errors/navigations (via POST /api/log)
     frontend/logs/build.jsonl  npm install + next build
+    extension/logs/build.jsonl npm install + build of the Chrome extension
 Lines the apps already write as JSON pass through untouched; anything else (Next.js banner, a crash
 traceback, npm output) is wrapped into a record, so every line of every file parses as JSON.
 The previous run of each file is kept as *.prev.jsonl.
@@ -42,7 +44,13 @@ BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
 STANDALONE = FRONTEND / ".next" / "standalone"
 BUILD_STAMP = STANDALONE / ".trend-build-stamp"
+EXTENSION = ROOT / "extension"
+EXTENSION_DIST = EXTENSION / "dist"
+EXTENSION_STAMP = EXTENSION_DIST / ".trend-build-stamp"
 IS_WINDOWS = os.name == "nt"
+
+# files whose change means the Chrome extension must be rebuilt
+EXTENSION_INPUTS = ["src", "scripts", "manifest.json", "package.json", "package-lock.json", "tsconfig.json"]
 
 # files whose change means the frontend must be rebuilt
 BUILD_INPUTS = [
@@ -224,14 +232,14 @@ def npm_install() -> None:
     )
 
 
-def source_hash() -> str:
+def source_hash(base: Path = FRONTEND, inputs: list[str] = BUILD_INPUTS) -> str:
     h = hashlib.sha256()
-    for name in BUILD_INPUTS:
-        p = FRONTEND / name
+    for name in inputs:
+        p = base / name
         files = sorted(f for f in p.rglob("*") if f.is_file()) if p.is_dir() else [p] if p.exists() else []
         for f in files:
             st = f.stat()
-            h.update(f"{f.relative_to(FRONTEND).as_posix()}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+            h.update(f"{f.relative_to(base).as_posix()}:{st.st_size}:{st.st_mtime_ns}\n".encode())
     return h.hexdigest()
 
 
@@ -254,6 +262,59 @@ def build_frontend(api_url: str, force: bool) -> None:
     if (FRONTEND / "public").is_dir():
         shutil.copytree(FRONTEND / "public", STANDALONE / "public", dirs_exist_ok=True)
     BUILD_STAMP.write_text(digest)
+
+
+def build_extension(force: bool, reveal: bool) -> None:
+    """Build the Chrome extension into extension/dist (only when its code changed).
+
+    Chrome can't be told to install it from here: it is loaded once by hand ("Load unpacked"),
+    after which Chrome keeps reading extension/dist. A failure here never stops the app.
+    """
+    if not (EXTENSION / "package.json").exists():
+        return
+    log = setup_log(EXTENSION / "logs" / "build.jsonl", "extension")
+    first_time = not (EXTENSION_DIST / "manifest.json").exists()
+    try:
+        marker = EXTENSION / "node_modules" / ".package-lock.json"
+        lock = EXTENSION / "package-lock.json"
+        if not marker.exists() or marker.stat().st_mtime < lock.stat().st_mtime:
+            info("installing Chrome extension dependencies")
+            run([tool("npm"), "ci", "--no-audit", "--no-fund", "--loglevel=error"], cwd=EXTENSION, log=log)
+        digest = source_hash(EXTENSION, EXTENSION_INPUTS)
+        if not force and EXTENSION_STAMP.exists() and EXTENSION_STAMP.read_text() == digest:
+            info("Chrome extension up to date  (extension/dist)")
+            return
+        info("building the Chrome extension")
+        run([tool("npm"), "run", "build"], cwd=EXTENSION, log=log)
+        EXTENSION_STAMP.write_text(digest)
+    except LaunchError as e:
+        info(f"\033[33mChrome extension not built\033[0m (the app still starts): {e}")
+        info("details: extension/logs/build.jsonl")
+        return
+
+    dist = EXTENSION_DIST.resolve()
+    if first_time:
+        bold("Chrome extension: one-time setup")
+        info("1. In Chrome open  chrome://extensions  and switch on 'Developer mode' (top right)")
+        info("2. Click 'Load unpacked' and choose this folder:")
+        info(f"     {dist}")
+        info("3. Open your TradingView chart (1 minute, NIFTY) and click the Trend icon to pick v1/v2/v3")
+        if reveal:
+            reveal_folder(dist)
+    else:
+        info("Chrome extension updated: in chrome://extensions click the reload icon on 'Trend for")
+        info("TradingView', then refresh your TradingView tab.")
+
+
+def reveal_folder(path: Path) -> None:
+    """Show the folder in Finder / Explorer, ready for Chrome's 'Load unpacked' dialog."""
+    try:
+        if IS_WINDOWS:
+            subprocess.Popen(["explorer", str(path)])
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(path)])
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------- servers
@@ -358,6 +419,8 @@ def start(args: argparse.Namespace) -> None:
         env_files()
         prepare_data()
         npm_install()
+        if not args.no_extension:
+            build_extension(args.rebuild, reveal=not args.no_browser)
 
         api_port = pick_port(args.api_port)
         web_port = pick_port(args.web_port if args.web_port != api_port else api_port + 1)
@@ -407,6 +470,8 @@ def start(args: argparse.Namespace) -> None:
         info(f"App:      {web_url}/strategy")
         info(f"Rules:    {web_url}/rules")
         info(f"API docs: {api_url}/docs")
+        if (EXTENSION_DIST / "manifest.json").exists():
+            info(f"Chrome extension: {EXTENSION_DIST.resolve()}  (alerts on your TradingView chart)")
         info("Close this window or press Ctrl-C to stop.")
         if not args.no_browser:
             webbrowser.open(f"{web_url}/strategy")
@@ -464,7 +529,8 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("command", nargs="?", default="start", choices=["start", "package"])
-    parser.add_argument("--rebuild", action="store_true", help="force a fresh frontend build")
+    parser.add_argument("--rebuild", action="store_true", help="force a fresh frontend + extension build")
+    parser.add_argument("--no-extension", action="store_true", help="don't build the Chrome extension")
     parser.add_argument("--no-browser", action="store_true", help="don't open the browser")
     parser.add_argument("--api-port", type=int, default=int(os.environ.get("API_PORT", 8000)))
     parser.add_argument("--web-port", type=int, default=int(os.environ.get("WEB_PORT", 3000)))

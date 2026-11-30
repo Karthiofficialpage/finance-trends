@@ -55,3 +55,21 @@ jobs:
       - run: npm run build
         env:
           API_URL: http://127.0.0.1:8000
+
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      # parity.test.ts runs the TypeScript port against the Python strategy's committed fixture
+      - run: npm test
+      - run: npm run build

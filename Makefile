@@ -1,4 +1,4 @@
-.PHONY: dev install data start check build app package dev-api dev-web
+.PHONY: dev install data start check build app package dev-api dev-web extension
 
 dev:        ## install what's missing, prepare data, run API + web
 	./dev.sh
@@ -29,3 +29,6 @@ dev-api:
 
 dev-web:
 	cd frontend && npm run dev
+
+extension:  ## build the Chrome extension into extension/dist (load it unpacked in Chrome)
+	cd extension && npm install && npm run build

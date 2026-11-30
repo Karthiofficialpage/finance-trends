@@ -10,7 +10,14 @@ backend/data/raw/     drop CSV datasets here (git-ignored; see its README)
 .project-docs/old/    legacy script + original dataset (git-ignored, local only)
 dev.sh                one script to install and run everything (dev mode)
 launcher/             one-click production launcher (Start Trend.command / .bat)
+extension/            Chrome extension: the same strategy drawn on your live TradingView chart
 ```
+
+**On TradingView:** the [Chrome extension](extension/README.md) applies v1/v2/v3 to the live
+1-minute NIFTY chart on tradingview.com, using the candles already on the page (no backend needed),
+and alerts you on every entry and exit (chart card, chime, desktop notification). `Start Trend`
+builds it into `extension/dist`; load that folder once in Chrome (`chrome://extensions` → Developer
+mode → Load unpacked).
 
 ## How to run
 
