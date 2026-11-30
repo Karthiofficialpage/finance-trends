@@ -60,15 +60,20 @@
       </div>
     </section>
     <section>
-      <h2>Alerts</h2>
+      <h2>Order alerts</h2>
+      <p class="hint" style="margin-top:0">Every entry and exit, as a BUY / SELL instruction with target, stop and result.</p>
       <div class="layers">
         <label><input type="checkbox" data-alert="enabled" /> Cards on chart</label>
         <label><input type="checkbox" data-alert="notify" /> Desktop notifications</label>
         <label><input type="checkbox" data-alert="sound" /> Sound</label>
+      </div>
+      <h2 style="margin-top:12px">Also alert</h2>
+      <div class="layers">
+        <label><input type="checkbox" data-alert="start" /> Start line (09:16)</label>
         <label><input type="checkbox" data-alert="zones" /> S/R zones (v3)</label>
         <label><input type="checkbox" data-alert="skips" /> Skipped signals</label>
       </div>
-      <p class="hint">Alerts fire when a candle closes: start line after 09:16, then every entry and exit.</p>
+      <p class="hint">Alerts fire when a candle closes.</p>
       <button id="test" type="button">Send a test alert</button>
     </section>
     <section>

@@ -23,6 +23,7 @@ export type Alert = {
   details: [string, string][]; // label / value rows for the on-chart card
   sticky: boolean; // stays on screen until dismissed (entries and exits)
   catchUp?: boolean; // already running when the chart was opened
+  order?: Order; // entries and exits: the order instruction, for rich cards
 };
 
 export type AlertContext = {
@@ -35,18 +36,24 @@ export type AlertContext = {
   barTimes?: number[]; // the session's closed candle times, to find the candle after a rejection
 };
 
-export type AlertFilter = { skips: boolean; zones: boolean };
+/** Entries and exits always alert; these add the informational ones. */
+export type AlertFilter = { start: boolean; zones: boolean; skips: boolean };
 
 const NUM = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt = (n: number) => NUM.format(n);
 const pts = (n: number) => `${n >= 0 ? "+" : "−"}${fmt(Math.abs(n))} pts`;
-const arrow = (s: Side) => (s === "up" ? "▲ UP" : "▼ DOWN");
 
 /** "+150" for a level 150 points above the start line. */
 function levelName(level: number, anchor: number) {
   const k = Math.round((level - anchor) / GRID);
   return k === 0 ? "start line" : `${k > 0 ? "+" : "−"}${Math.abs(k) * GRID}`;
 }
+
+/** "the start line" or "the +50 level". */
+const lineName = (level: number, anchor: number) => {
+  const n = levelName(level, anchor);
+  return n === "start line" ? "the start line" : `the ${n} level`;
+};
 
 /** The next closes that would trigger an entry from here (E1). */
 export function nextTriggers(anchor: number, price: number, rs: RuleSet) {
@@ -67,74 +74,129 @@ function nextRows(r: DayResult, ctx: AlertContext): [string, string][] {
   if (ctx.lastClose === null) return [];
   const n = nextTriggers(r.anchor, ctx.lastClose, ctx.ruleset);
   return [
-    ["Next UP", n.up],
-    ["Next DOWN", n.down],
+    ["Next BUY", n.up],
+    ["Next SELL", n.down],
   ];
 }
 
 const rsName = (rs: RuleSet) => `${rs.id} · ${rs.name}`;
 
+/** Order instruction for an entry or exit alert, in trading terms (structured, for rich cards). */
+export type Order = {
+  action: "BUY" | "SELL"; // what to do now
+  intent: "enter" | "exit";
+  position: "long" | "short"; // the position being opened or closed
+  price: number; // entry price (enter) or exit price (exit)
+  entry: number;
+  target: number;
+  stop: number; // a candle CLOSE beyond this line ends the trade (X2)
+  reward: number; // points from entry to target
+  risk: number; // points from entry to the stop line
+  reason: string; // one plain sentence: why now
+  rule: string; // E1 grid entry, R4 third-push reversal
+  ruleset: string;
+  // exits only
+  outcome?: "target" | "failed" | "eod";
+  points?: number;
+  heldMin?: number;
+  dayPoints?: number;
+  dayTrades?: number;
+};
+
+const position = (s: Side) => (s === "up" ? "long" : "short");
+
 function entryAlert(t: Trade | OpenTrade, r: DayResult, ctx: AlertContext): Alert {
-  const tone: Tone = t.side === "up" ? "up" : "down";
-  const toTarget = Math.abs(t.target - t.entryPrice);
-  const stop = `a candle closes ${t.side === "down" ? "above" : "below"} ${fmt(t.level)}`;
-  const details: [string, string][] =
+  const long = t.side === "up";
+  const action = long ? "BUY" : "SELL";
+  const reward = Math.abs(t.target - t.entryPrice);
+  const risk = Math.abs(t.entryPrice - t.level);
+  const closeSide = long ? "below" : "above";
+  const reason =
     t.rule === "R4"
-      ? [
-          ["Why", `3rd push into ${t.side === "down" ? "resistance" : "support"} at ${istClock(t.entryTime)}: bet the other way (R4)`],
-          ["Entry", `${fmt(t.entryPrice)} (close of the ${istClock(t.entryTime)} candle)`],
-          ["Target", `${fmt(t.target)} (${fmt(toTarget)} pts)`],
-          ["Wrong if", `${stop} (beyond the zone)`],
-        ]
-      : [
-          [
-            "Why",
-            `${t.side === "down" ? "Red" : "Green"} ${istClock(t.entryTime)} candle closed ${fmt(triggerDistance(t.side, t.level, t.entryPrice))} pts ${t.side === "down" ? "below" : "above"} ${fmt(t.level)} (${levelName(t.level, r.anchor)})`,
-          ],
-          ["Entry", fmt(t.entryPrice)],
-          ["Target", `${fmt(t.target)} (${fmt(toTarget)} pts, next level)`],
-          ["Wrong if", stop],
-        ];
-  details.push(["Rules", `${t.rule} · ${rsName(ctx.ruleset)}`]);
+      ? `3rd push into the ${long ? "support" : "resistance"} zone at ${istClock(t.entryTime)}: betting on a reversal`
+      : `${long ? "Green" : "Red"} ${istClock(t.entryTime)} candle closed ${fmt(triggerDistance(t.side, t.level, t.entryPrice))} pts ${long ? "above" : "below"} ${lineName(t.level, r.anchor)} (${fmt(t.level)})`;
+  const order: Order = {
+    action,
+    intent: "enter",
+    position: position(t.side),
+    price: t.entryPrice,
+    entry: t.entryPrice,
+    target: t.target,
+    stop: t.level,
+    reward,
+    risk,
+    reason,
+    rule: t.rule,
+    ruleset: ctx.ruleset.id,
+  };
   return {
     id: `entry:${t.rule}:${t.entryTime}`,
     kind: "entry",
     time: t.entryTime,
-    tone,
-    title: `${arrow(t.side)} entry · ${fmt(t.entryPrice)}`,
-    summary: `${ctx.symbol} ${istClock(t.entryTime)}: ${t.side.toUpperCase()} at ${fmt(t.entryPrice)}, target ${fmt(t.target)}, wrong if ${stop}.`,
-    details,
+    tone: long ? "up" : "down",
+    title: `${action} · enter ${order.position} at ${fmt(t.entryPrice)}`,
+    summary: `${action} ${ctx.symbol} at ${fmt(t.entryPrice)}. Target ${fmt(t.target)} (+${fmt(reward)}). Exit if a candle closes ${closeSide} ${fmt(t.level)} (−${fmt(risk)}).`,
+    details: [
+      ["Entry", fmt(t.entryPrice)],
+      ["Target", `${fmt(t.target)} (+${fmt(reward)} pts)`],
+      ["Stop", `candle close ${closeSide} ${fmt(t.level)} (−${fmt(risk)} pts)`],
+      ["Why", reason],
+      ["Rule", `${t.rule} · ${rsName(ctx.ruleset)}`],
+    ],
     sticky: true,
+    order,
   };
 }
 
 function exitAlert(t: Trade, r: DayResult, ctx: AlertContext): Alert {
+  const long = t.side === "up";
+  const action = long ? "SELL" : "BUY"; // close the position
   const p = points(t, t.exitPrice);
-  const held = Math.round((t.exitTime - t.entryTime) / 60);
-  const dayPts = r.trades.filter((x) => x.exitTime <= t.exitTime).reduce((a, x) => a + points(x, x.exitPrice), 0);
-  const dayN = r.trades.filter((x) => x.exitTime <= t.exitTime).length;
-  const how =
+  const heldMin = Math.round((t.exitTime - t.entryTime) / 60);
+  const done = r.trades.filter((x) => x.exitTime <= t.exitTime);
+  const dayPoints = done.reduce((a, x) => a + points(x, x.exitPrice), 0);
+  const reason =
     t.outcome === "target"
-      ? `Target ${fmt(t.target)} touched at ${istClock(t.exitTime)}`
+      ? `Price reached the target ${fmt(t.target)} at ${istClock(t.exitTime)}`
       : t.outcome === "failed"
-        ? `${istClock(t.exitTime)} candle closed ${fmt(t.exitPrice)}, back ${t.side === "down" ? "above" : "below"} ${fmt(t.level)}`
-        : `Session ended; closed at the last candle ${fmt(t.exitPrice)}`;
-  const label = t.outcome === "target" ? "✓ Target hit" : t.outcome === "failed" ? "✗ Wrong: stopped out" : "End of day";
+        ? `${istClock(t.exitTime)} candle closed at ${fmt(t.exitPrice)}, back ${long ? "below" : "above"} ${fmt(t.level)}`
+        : `Session closed: square off at the last candle (${fmt(t.exitPrice)})`;
+  const what = t.outcome === "target" ? "target hit" : t.outcome === "failed" ? "stop hit" : "end of day";
+  const order: Order = {
+    action,
+    intent: "exit",
+    position: position(t.side),
+    price: t.exitPrice,
+    entry: t.entryPrice,
+    target: t.target,
+    stop: t.level,
+    reward: Math.abs(t.target - t.entryPrice),
+    risk: Math.abs(t.entryPrice - t.level),
+    reason,
+    rule: t.rule,
+    ruleset: ctx.ruleset.id,
+    outcome: t.outcome,
+    points: p,
+    heldMin,
+    dayPoints,
+    dayTrades: done.length,
+  };
   return {
     id: `exit:${t.rule}:${t.entryTime}`,
     kind: "exit",
     time: t.exitTime,
     tone: t.outcome === "target" ? "good" : t.outcome === "failed" ? "bad" : "neutral",
-    title: `${label} · ${pts(p)}`,
-    summary: `${ctx.symbol}: ${t.side.toUpperCase()} from ${fmt(t.entryPrice)} closed at ${fmt(t.exitPrice)} (${pts(p)}). Day: ${dayN} trade${dayN === 1 ? "" : "s"}, ${pts(dayPts)}.`,
+    title: `${action} · exit ${order.position}, ${what} · ${pts(p)}`,
+    summary: `${action} ${ctx.symbol} at ${fmt(t.exitPrice)} to exit the ${order.position} from ${fmt(t.entryPrice)}: ${what}, ${pts(p)}. Today ${pts(dayPoints)} over ${done.length} trade${done.length === 1 ? "" : "s"}.`,
     details: [
-      ["Trade", `${arrow(t.side)} from ${fmt(t.entryPrice)} at ${istClock(t.entryTime)} (${t.rule})`],
-      ["Exit", how],
-      ["Result", `${pts(p)} in ${held} min`],
-      ["Today", `${dayN} trade${dayN === 1 ? "" : "s"}, ${pts(dayPts)}`],
+      ["Exit", fmt(t.exitPrice)],
+      ["Result", `${pts(p)} in ${heldMin} min`],
+      ["Why", reason],
+      ["Today", `${done.length} trade${done.length === 1 ? "" : "s"}, ${pts(dayPoints)}`],
       ...nextRows(r, ctx),
     ],
     sticky: true,
+    order,
   };
 }
 
@@ -146,7 +208,7 @@ function confirmedAt(t: number, times: number[] | undefined) {
 /** Every alertable fact in a result, oldest first. */
 export function collectAlerts(r: DayResult | null, ctx: AlertContext, filter: AlertFilter): Alert[] {
   const out: Alert[] = [];
-  if (ctx.doji && ctx.openingTime !== null) {
+  if (filter.start && ctx.doji && ctx.openingTime !== null) {
     out.push({
       id: "no-trade",
       kind: "no-trade",
@@ -160,14 +222,14 @@ export function collectAlerts(r: DayResult | null, ctx: AlertContext, filter: Al
   }
   if (!r) return out;
 
-  if (ctx.openingTime !== null) {
+  if (filter.start && ctx.openingTime !== null) {
     const rows: [string, string][] = [
       ["Opening", `${r.combo.join(" → ")} · uses the 09:15 ${r.anchorSource.split(" ")[1].toLowerCase()}`],
       ["Levels", [-2, -1, 0, 1, 2].map((k) => fmt(r.anchor + k * GRID)).join(" · ")],
     ];
     const triggerAt = ctx.lastClose ?? r.anchor;
     const n = nextTriggers(r.anchor, triggerAt, ctx.ruleset);
-    rows.push(["UP entry", n.up], ["DOWN entry", n.down], ["Rules", rsName(ctx.ruleset)]);
+    rows.push(["BUY if", n.up], ["SELL if", n.down], ["Rules", rsName(ctx.ruleset)]);
     out.push({
       id: "start",
       kind: "start",
@@ -249,7 +311,7 @@ export class AlertTracker {
       const fresh = alerts.filter((a) => lastClosedTime !== null && a.time >= lastClosedTime);
       const running = alerts.filter((a) => a.kind === "entry" && !alerts.some((x) => x.id === a.id.replace("entry:", "exit:")));
       const out = [...fresh];
-      for (const a of running) if (!out.includes(a)) out.push({ ...a, catchUp: true, title: `Open trade · ${a.title}` });
+      for (const a of running) if (!out.includes(a)) out.push({ ...a, catchUp: true });
       return out;
     }
     const out: Alert[] = [];

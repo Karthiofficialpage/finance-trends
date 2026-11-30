@@ -17,22 +17,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { hhmm, price, signed, tone } from "@/lib/format";
 import { type ReplayFrame, replayFrame } from "@/lib/replay";
-import { type Alert, AlertTracker, type Tone } from "@/lib/trend-core/alerts";
+import { type Alert, AlertTracker } from "@/lib/trend-core/alerts";
 import { chime } from "@/lib/trend-core/chime";
 import type { DayDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { AlertCard } from "./alert-card";
+
 /** Candles per second. */
 const SPEEDS = [1, 2, 5, 10, 30] as const;
 const AUTO_HIDE_MS = 30_000;
-const MAX_CARDS = 5;
+const MAX_CARDS = 4;
 
-export type AlertPrefs = { cards: boolean; sound: boolean; notify: boolean; zones: boolean; skips: boolean };
+export type AlertPrefs = { cards: boolean; sound: boolean; notify: boolean; start: boolean; zones: boolean; skips: boolean };
 
 type Card = { alert: Alert; at: number };
 
@@ -70,7 +73,7 @@ export function useReplay(detail: DayDetail): Replay {
   const [speed, setSpeed] = useState<number>(2);
   const [cards, setCards] = useState<Card[]>([]);
   const [recent, setRecent] = useState<Alert[]>([]);
-  const [prefs, setPrefs] = useState<AlertPrefs>({ cards: true, sound: true, notify: false, zones: true, skips: false });
+  const [prefs, setPrefs] = useState<AlertPrefs>({ cards: true, sound: true, notify: false, start: false, zones: false, skips: false });
   const tracker = useRef(new AlertTracker());
   const epoch = useRef(0); // bumped on every jump: a new tracker key = a silent baseline
 
@@ -85,10 +88,13 @@ export function useReplay(detail: DayDetail): Replay {
     setRecent([]);
   }
 
-  const filter = useMemo(() => ({ zones: prefs.zones, skips: prefs.skips }), [prefs.zones, prefs.skips]);
+  const filter = useMemo(
+    () => ({ start: prefs.start, zones: prefs.zones, skips: prefs.skips }),
+    [prefs.start, prefs.zones, prefs.skips],
+  );
   const frame = useMemo(() => (on ? replayFrame(detail, count, filter) : null), [on, detail, count, filter]);
 
-  const trackKey = () => `${dayKey}|${filter.zones}|${filter.skips}|${epoch.current}`;
+  const trackKey = () => `${dayKey}|${filter.start}|${filter.zones}|${filter.skips}|${epoch.current}`;
 
   const deliver = useCallback(
     (alerts: Alert[]) => {
@@ -279,7 +285,7 @@ export function ReplayBar({ r }: { r: Replay }) {
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">Alerts</span>
+        <span className="font-medium text-foreground">Order alerts</span>
         <Pref label="Cards" checked={r.prefs.cards} onChange={(v) => setPref("cards", v)} />
         <Pref
           label={r.prefs.sound ? "Sound" : "Sound off"}
@@ -294,6 +300,9 @@ export function ReplayBar({ r }: { r: Replay }) {
           disabled={notifyBlocked}
           onChange={(v) => setPref("notify", v)}
         />
+        <Separator orientation="vertical" className="hidden h-4 sm:block" />
+        <span className="font-medium text-foreground">Also alert</span>
+        <Pref label="Start line" checked={r.prefs.start} onChange={(v) => setPref("start", v)} />
         <Pref label="S/R zones" checked={r.prefs.zones} onChange={(v) => setPref("zones", v)} />
         <Pref label="Skipped signals" checked={r.prefs.skips} onChange={(v) => setPref("skips", v)} />
         <span className="ml-auto hidden items-center gap-1 md:flex">
@@ -327,52 +336,19 @@ function Pref({
   );
 }
 
-const TONE: Record<Tone, string> = {
-  up: "border-l-up [&_.t]:text-up",
-  down: "border-l-down [&_.t]:text-down",
-  good: "border-l-up [&_.t]:text-up",
-  bad: "border-l-down [&_.t]:text-down",
-  neutral: "border-l-anchor [&_.t]:text-anchor",
-};
-
-/** Detailed alert cards over the chart's top-right corner (same content as the extension's). */
+/** Alert cards over the chart's top-right corner, newest first. */
 export function AlertStack({ r }: { r: Replay }) {
   if (!r.on || r.cards.length === 0) return null;
   return (
-    <div className="pointer-events-none absolute top-2 right-2 z-20 flex w-[340px] max-w-[calc(100%-1rem)] flex-col gap-2" aria-live="polite">
+    <div className="pointer-events-none absolute top-3 right-3 z-20 flex max-h-[calc(100%-1.5rem)] w-[360px] max-w-[calc(100%-1.5rem)] flex-col gap-2 overflow-hidden" aria-live="polite">
       {r.cards.length > 1 && (
         <Button variant="outline" size="xs" className="pointer-events-auto self-end bg-background" onClick={() => r.dismiss(null)}>
           Dismiss all
         </Button>
       )}
-      {r.cards.map(({ alert: a }) => (
-        <div
-          key={a.id}
-          role="status"
-          className={cn(
-            "pointer-events-auto animate-in rounded-lg border border-l-4 bg-background/95 px-3 py-2 text-xs shadow-lg backdrop-blur fade-in slide-in-from-top-1",
-            TONE[a.tone],
-          )}
-        >
-          <div className="flex items-baseline gap-2">
-            <span className="t text-[13px] font-semibold">{a.title}</span>
-            <span className="ml-auto shrink-0 font-mono text-muted-foreground">{hhmm(a.time)} IST</span>
-            <button className="text-muted-foreground hover:text-foreground" onClick={() => r.dismiss(a.id)} aria-label="Dismiss">
-              <XIcon className="size-3.5" />
-            </button>
-          </div>
-          {a.catchUp && <div className="text-muted-foreground">Already running at this point</div>}
-          {a.details.length > 0 && (
-            <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-              {a.details.map(([k, v]) => (
-                <div key={k} className="contents">
-                  <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="tabular-nums">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </div>
+      {/* newest in full, older ones collapsed to one line */}
+      {r.cards.map(({ alert }, i) => (
+        <AlertCard key={alert.id} alert={alert} compact={i > 0} onDismiss={() => r.dismiss(alert.id)} />
       ))}
     </div>
   );
@@ -421,7 +397,16 @@ export function ReplayStatus({ r }: { r: Replay }) {
             {r.recent.slice(0, 3).map((a) => (
               <li key={a.id} className="truncate">
                 <span className="mr-2 font-mono text-muted-foreground">{hhmm(a.time)}</span>
-                {a.title}
+                {a.order ? (
+                  <>
+                    <span className={cn("font-mono font-semibold", a.order.action === "BUY" ? "text-up" : "text-down")}>
+                      {a.order.action}
+                    </span>
+                    {a.title.slice(a.order.action.length)}
+                  </>
+                ) : (
+                  a.title
+                )}
               </li>
             ))}
           </ul>

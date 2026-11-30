@@ -15,7 +15,7 @@ const load = (f: string): Fixture => JSON.parse(readFileSync(join(dir, f), "utf8
 const toBars = (rows: number[][]): Bar[] => rows.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
 
 /** Feeds a session one closed candle at a time; returns every alert with the candle it fired on. */
-function replay(bars: Bar[], rs: string, filter = { skips: true, zones: true }) {
+function replay(bars: Bar[], rs: string, filter = { start: true, skips: true, zones: true }) {
   const tracker = new AlertTracker();
   const fired: { at: number; alert: Alert }[] = [];
   // the chart is opened before 09:15: the first evaluation has no candles yet
@@ -75,6 +75,31 @@ describe(`live replay (${fixture})`, () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
+  });
+});
+
+describe("default alerts", () => {
+  it("are only order entries and exits", () => {
+    const days = load(fixture).days.slice(0, 10);
+    for (const d of days) {
+      const fired = replay(toBars(d.bars), "v3", { start: false, zones: false, skips: false });
+      for (const f of fired) {
+        expect(["entry", "exit"]).toContain(f.alert.kind);
+        expect(f.alert.order?.action).toMatch(/^(BUY|SELL)$/);
+      }
+    }
+  });
+
+  it("say what to do: BUY to enter long, SELL to exit it", () => {
+    const fired = replay(toBars(load(fixture).days[0].bars), "v2", { start: false, zones: false, skips: false });
+    for (const { alert: a } of fired) {
+      const o = a.order!;
+      const expected = o.intent === "enter" ? (o.position === "long" ? "BUY" : "SELL") : o.position === "long" ? "SELL" : "BUY";
+      expect(o.action).toBe(expected);
+      expect(a.title.startsWith(expected)).toBe(true);
+      expect(o.reward).toBeGreaterThan(0);
+      expect(o.risk).toBeGreaterThanOrEqual(0);
+    }
   });
 });
 

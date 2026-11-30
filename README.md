@@ -15,8 +15,9 @@ extension/            Chrome extension: the same strategy drawn on your live Tra
 
 **Replay with alerts:** on `/strategy`, press **Replay with alerts** to play any day candle by candle
 (1× to 30×, step, scrub). The chart, trade list and skips show only what was known at that minute, and
-the same alerts as the extension fire as each candle closes: detail cards on the chart, a chime and,
-if you allow them, desktop notifications. Keys: Space play/pause, ←/→ step, Esc exit.
+the same alerts as the extension fire as each candle closes: a **BUY / SELL** card for every entry
+(price, target, stop, reward : risk) and exit (result, today's total), a chime and, if you allow them,
+desktop notifications. Start line, zone and skipped-signal alerts are optional. Keys: Space play/pause, ←/→ step, Esc exit.
 
 **On TradingView:** the [Chrome extension](extension/README.md) applies v1/v2/v3 to the live
 1-minute NIFTY chart on tradingview.com, using the candles already on the page (no backend needed),
