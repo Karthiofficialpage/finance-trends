@@ -42,7 +42,7 @@ def test_days_index(client: TestClient) -> None:
 
 
 def test_day_detail(client: TestClient) -> None:
-    body = client.get("/api/v1/strategy/days/2026-11-02").json()
+    body = client.get("/api/v1/strategy/days/2026-11-02?watch=0").json()
     assert body["anchor"] == 90
     assert body["anchor_source"] == "Red Low"
     assert 40 in body["levels"] and 90 in body["levels"]
@@ -67,7 +67,7 @@ def test_unknown_day_404(client: TestClient) -> None:
 
 
 def test_month(client: TestClient) -> None:
-    body = client.get("/api/v1/strategy/months/2026-11").json()
+    body = client.get("/api/v1/strategy/months/2026-11?watch=0").json()
     assert [d["date"] for d in body["days"]] == ["2026-11-02", "2026-11-03"]
     assert body["right"] == 1
     assert client.get("/api/v1/strategy/months/nov").status_code == 422
@@ -85,11 +85,12 @@ def test_rules_endpoint() -> None:
         body = c.get("/api/v1/strategy/rules").json()
     assert body["default_ruleset"] == "v1"
     ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
-    assert ids["E2"]["rulesets"] == ["v2", "v3"]
+    assert ids["E2"]["rulesets"] == ["v2", "v3", "v4"]
     assert ids["X5"]["optional"] is True
-    assert ids["X5"]["rulesets"] == ["v1", "v2", "v3"]
+    assert ids["X5"]["rulesets"] == ["v1", "v2", "v3", "v4"]
     assert ids["R4"]["rulesets"] == ["v3"]
-    assert set(ids["E1"]["rulesets"]) == {"v1", "v2", "v3"}
+    assert set(ids["E1"]["rulesets"]) == {"v1", "v2", "v3", "v4"}
+    assert ids["B3"]["rulesets"] == ["v4"]
 
 
 def test_ruleset_param(client: TestClient) -> None:
@@ -102,9 +103,9 @@ def test_ruleset_param(client: TestClient) -> None:
 
 
 def test_day_detail_tolerance_switch(client: TestClient) -> None:
-    on = client.get("/api/v1/strategy/days/2026-11-02").json()
+    on = client.get("/api/v1/strategy/days/2026-11-02?watch=0").json()
     assert on["tolerance"] is True and on["rules"]["target_tolerance"] == 2
-    off = client.get("/api/v1/strategy/days/2026-11-02?tolerance=false").json()
+    off = client.get("/api/v1/strategy/days/2026-11-02?tolerance=false&watch=0").json()
     assert off["tolerance"] is False and off["rules"]["target_tolerance"] == 0
     assert off["trades"][0]["outcome"] == "target"  # an exact touch still counts
 
@@ -118,3 +119,29 @@ def test_day_detail_near_miss_distance(client: TestClient) -> None:
     assert month["target_tolerance"] == 4
     assert client.get("/api/v1/strategy/days/2026-11-02?near_miss=-1").status_code == 422
     assert client.get("/api/v1/strategy/days/2026-11-02?near_miss=99").status_code == 422
+
+
+def test_opening_watch(client: TestClient) -> None:
+    # E4 on by default (30 min): the 09:17 signal is only watched, not traded
+    body = client.get("/api/v1/strategy/days/2026-11-02").json()
+    assert body["rules"]["opening_watch"] == 30
+    assert body["trades"] == []
+    (s,) = body["skipped"]
+    assert s["rule"] == "E4" and "first 30 min" in s["reason"]
+    # a 2-minute watch ends at 09:17, so that candle can enter again
+    two = client.get("/api/v1/strategy/days/2026-11-02?watch=2").json()
+    assert len(two["trades"]) == 1 and two["skipped"] == []
+    three = client.get("/api/v1/strategy/days/2026-11-02?watch=3").json()
+    assert three["trades"] == []
+    month = client.get("/api/v1/strategy/months/2026-11?watch=45").json()
+    assert month["opening_watch"] == 45 and month["skipped"] == 1
+    assert client.get("/api/v1/strategy/days/2026-11-02?watch=-1").status_code == 422
+    assert client.get("/api/v1/strategy/days/2026-11-02?watch=181").status_code == 422
+
+
+def test_rules_endpoint_has_opening_watch() -> None:
+    with TestClient(app) as c:
+        body = c.get("/api/v1/strategy/rules").json()
+    ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
+    assert ids["E4"]["optional"] is True
+    assert ids["E4"]["rulesets"] == ["v1", "v2", "v3", "v4"]

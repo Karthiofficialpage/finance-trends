@@ -59,7 +59,7 @@ export type DayDetail = {
   anchor: number | null;
   anchor_source: string | null;
   note: string | null;
-  rules: { grid: number; trigger: number; max_trigger_distance: number | null; target_tolerance: number }; // target_tolerance: X5 distance, 0 when off
+  rules: { grid: number; trigger: number; max_trigger_distance: number | null; target_tolerance: number; opening_watch: number }; // target_tolerance: X5 distance, 0 when off; opening_watch: E4 minutes, 0 when off
   levels: number[];
   bars: Bar[];
   trades: Trade[];
@@ -75,6 +75,7 @@ export type MonthSummary = {
   ruleset: string;
   tolerance: boolean;
   target_tolerance: number; // X5 distance in points, 0 when off
+  opening_watch: number; // E4 minutes after the open with no entries, 0 when off
   month: string;
   days: DaySummary[];
   trades: number;

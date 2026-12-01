@@ -258,3 +258,94 @@ def test_near_miss_distance_is_adjustable() -> None:
     (t,) = run_day(far, near_miss=3).trades  # type: ignore[union-attr]
     assert (t.outcome, t.exit_price) == (Outcome.TARGET, 42.5)
     assert run_day(far, tolerance=False, near_miss=3).trades[0].outcome is Outcome.EOD  # type: ignore[union-attr]
+
+
+# --- B1-B3: 3rd near-touch inside a 50-point band -----------------------------------------
+# anchor 90 (red->green): the band is 90-140. Near-touch strip: lows 90-100 (support), highs 130-140.
+CLEAR = (101, 103, 101, 102)  # low > 100 and high < 130: pulled back from both levels
+NEAR_SUP = (99, 101, 95, 100)  # low within 10 of 90, never reaching it
+NEAR_RES = (102, 135, 101, 103)  # high within 10 of 140, never reaching it
+
+
+def _v4(rows: list[tuple[float, float, float, float]], rs: str = "v4"):  # type: ignore[no-untyped-def]
+    res = run_day(_day([*OPEN, *rows]), RULESETS[rs])
+    assert res is not None
+    return res
+
+
+def test_b3_third_near_touch_of_support_buys_to_the_upper_level() -> None:
+    res = _v4([CLEAR, NEAR_SUP, CLEAR, NEAR_SUP, CLEAR, NEAR_SUP, (100, 139, 99, 120)])
+    (t,) = res.trades
+    assert (t.rule, t.side, t.entry_price, t.level, t.target) == ("B3", Side.UP, 100, 90, 140)
+    assert t.outcome is Outcome.TARGET and t.exit_price == 139  # X5: 1 pt short of 140
+
+
+def test_b3_wrong_on_close_below_the_lower_level() -> None:
+    res = _v4([CLEAR, NEAR_SUP, CLEAR, NEAR_SUP, CLEAR, NEAR_SUP, (100, 100, 85, 88)])
+    (t,) = res.trades
+    assert (t.rule, t.outcome, t.exit_price) == ("B3", Outcome.FAILED, 88)
+
+
+def test_b2_back_to_back_near_candles_count_once() -> None:
+    res = _v4([CLEAR, NEAR_SUP, NEAR_SUP, CLEAR, NEAR_SUP, NEAR_SUP, NEAR_SUP])
+    assert res.trades == []
+
+
+def test_b2_first_candle_in_the_band_does_not_count() -> None:
+    res = _v4([NEAR_SUP, CLEAR, NEAR_SUP, CLEAR, NEAR_SUP])
+    assert res.trades == []
+
+
+def test_b1_wick_reaching_a_level_resets_the_count() -> None:
+    touch = (99, 101, 90, 100)  # low reaches 90
+    res = _v4([CLEAR, NEAR_SUP, CLEAR, NEAR_SUP, touch, CLEAR, NEAR_SUP])
+    assert res.trades == []
+
+
+def test_b3_resistance_is_the_mirror() -> None:
+    res = _v4([CLEAR, NEAR_RES, CLEAR, NEAR_RES, CLEAR, NEAR_RES, (103, 104, 91, 95)])
+    (t,) = res.trades
+    assert (t.rule, t.side, t.entry_price, t.level, t.target) == ("B3", Side.DOWN, 103, 140, 90)
+    assert t.outcome is Outcome.TARGET
+
+
+def test_v2_ignores_bands() -> None:
+    assert _v4([CLEAR, NEAR_SUP, CLEAR, NEAR_SUP, CLEAR, NEAR_SUP], rs="v2").trades == []
+
+
+# --- E4: opening watch ----------------------------------------------------------------------
+DOWN_DAY = [(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 39, 45)]  # DOWN at 09:17
+
+
+def test_e4_skips_entries_in_the_opening_watch() -> None:
+    res = run_day(_day(DOWN_DAY), watch=30)
+    assert res is not None and res.trades == []
+    (s,) = res.skipped
+    assert (s.rule, s.side, s.level) == ("E4", Side.DOWN, 90)
+    assert s.reason == "Signal during the opening watch (first 30 min)"
+
+
+def test_e4_entries_resume_once_the_watch_ends() -> None:
+    assert len(run_day(_day(DOWN_DAY), watch=2).trades) == 1  # type: ignore[union-attr]  # 09:17 is past it
+    assert run_day(_day(DOWN_DAY), watch=3).trades == []  # type: ignore[union-attr]
+    assert len(run_day(_day(DOWN_DAY), watch=0).trades) == 1  # type: ignore[union-attr]  # 0 = off
+
+
+def test_e4_zones_keep_counting_during_the_watch() -> None:
+    # the 3rd occurrence lands at 09:24: skipped inside a 10-min watch, but the zone is still confirmed
+    rows = [AWAY, PUSH, DROP, AWAY, PUSH2, DROP, AWAY, PUSH, (102, 102, 50, 55)]
+    res = run_day(_day([*OPEN, *rows]), RULESETS["v3"], watch=10)
+    assert res is not None and res.trades == []
+    assert res.skipped[0].rule == "E4" and res.skipped[0].reason.startswith("3rd resistance occurrence")
+    assert [o.n for o in res.zones[0].occurrences] == [1, 2, 3]
+    # a 5-min watch is over by then, so the R4 bet is taken
+    assert [t.rule for t in run_day(_day([*OPEN, *rows]), RULESETS["v3"], watch=5).trades] == ["R4"]  # type: ignore[union-attr]
+
+
+def test_e4_band_bets_are_watched_too() -> None:
+    rows = [CLEAR, NEAR_SUP, CLEAR, NEAR_SUP, CLEAR, NEAR_SUP, (100, 139, 99, 120)]
+    res = run_day(_day([*OPEN, *rows]), RULESETS["v4"], watch=30)
+    assert res is not None and res.trades == []
+    s = res.skipped[0]
+    assert s.rule == "E4" and s.reason.startswith("3rd near-touch of the support at 90.00")
+    assert {s.rule for s in res.skipped} == {"E4"}

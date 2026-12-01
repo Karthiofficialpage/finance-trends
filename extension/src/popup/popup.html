@@ -81,8 +81,27 @@
         <ul>
           <li>Exit check on every closed candle while a trade is open, before the X2 stop.</li>
           <li>Sell: low ≤ target + <span class="n">2</span>. Buy: high ≥ target − <span class="n">2</span>.</li>
-          <li>Every rule set (v1, v2, v3), R4 bets included. Entries are not affected.</li>
+          <li>Every rule set (v1-v4), R4 and B3 bets included. Entries are not affected.</li>
           <li>On this chart: the drawn exits, the info panel and the order alerts.</li>
+        </ul>
+      </div>
+      <div class="x5">
+        <label for="watch">E4 opening watch</label>
+        <span class="pts"><input type="number" id="watch" min="0" max="180" step="5" inputmode="numeric"
+          aria-label="E4 opening watch in minutes (0 = off)" /> min</span>
+        <button type="button" class="info" id="e4-info-toggle" aria-expanded="false" aria-controls="e4-info"
+          aria-label="About rule E4" title="About rule E4">i</button>
+      </div>
+      <div class="rulebook" id="e4-info" hidden>
+        <p><b>E4 · Opening watch</b> <span class="tag" id="e4-state"></span></p>
+        <h3>Rule</h3>
+        <p>No entries in the first <b class="m">30</b> min after 09:15: we watch the open to see that price respects
+          the grid. 0 switches it off.</p>
+        <h3>Where it is applied</h3>
+        <ul>
+          <li>Grid entries (E1), R4 and B3 bets; signals in the watch show as skipped (E4).</li>
+          <li>Zones and bands keep counting during the watch. Exits are not affected.</li>
+          <li>Every rule set (v1-v4).</li>
         </ul>
       </div>
     </section>

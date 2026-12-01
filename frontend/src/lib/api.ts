@@ -4,7 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 
 import { env } from "./env";
 import { createLogger, isNextControlFlow } from "./logger";
-import type { NearMiss } from "./strategy-url";
+import type { StrategyOpts } from "./strategy-url";
 import type { DataStatus, DayDetail, DaysIndex, MonthSummary, RuleBook, SyncResult } from "./types";
 
 /** Cache tag on everything derived from the bars; the Data page expires it after adding data. */
@@ -77,24 +77,28 @@ export async function getDays(): Promise<DaysIndex> {
  * Past sessions never change for a given engine version, so results are cached for long.
  * `engine` (from the rule book) is part of the cache key: changing the strategy code invalidates them.
  */
-/** X5 query params. The distance is left out when X5 is off so every "off" request shares one cache entry. */
-const x5Query = (n: NearMiss) => (n.on ? `tolerance=true&near_miss=${n.pts}` : "tolerance=false");
+/**
+ * X5 and E4 query params. The X5 distance is left out when X5 is off so every "off" request shares
+ * one cache entry.
+ */
+const x5Query = (n: StrategyOpts) =>
+  `${n.on ? `tolerance=true&near_miss=${n.pts}` : "tolerance=false"}&watch=${n.watch}`;
 
-export async function getDay(day: string, ruleset: string, nearMiss: NearMiss, engine: string): Promise<DayDetail> {
+export async function getDay(day: string, ruleset: string, opts: StrategyOpts, engine: string): Promise<DayDetail> {
   "use cache";
   cacheLife("hours");
   cacheTag(BARS_TAG);
   return get<DayDetail>(
-    `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(nearMiss)}&v=${engine}`,
+    `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(opts)}&v=${engine}`,
   );
 }
 
-export async function getMonth(month: string, ruleset: string, nearMiss: NearMiss, engine: string): Promise<MonthSummary> {
+export async function getMonth(month: string, ruleset: string, opts: StrategyOpts, engine: string): Promise<MonthSummary> {
   "use cache";
   cacheLife("hours");
   cacheTag(BARS_TAG);
   return get<MonthSummary>(
-    `/strategy/months/${month}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(nearMiss)}&v=${engine}`,
+    `/strategy/months/${month}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(opts)}&v=${engine}`,
   );
 }
 

@@ -14,11 +14,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { dayLabel } from "@/lib/format";
-import { type NearMiss, strategyHref } from "@/lib/strategy-url";
+import { type StrategyOpts, strategyHref } from "@/lib/strategy-url";
 
 type Props = {
   ruleset: string;
-  nearMiss: NearMiss;
+  opts: StrategyOpts;
   current: string;
   days: string[];
   prev: string | null;
@@ -30,8 +30,8 @@ const toDate = (d: string) => new Date(`${d}T00:00:00`);
 const toKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-export function DayPicker({ ruleset, nearMiss, current, days, prev, next, samples }: Props) {
-  const href = (d: string) => strategyHref(d, ruleset, nearMiss);
+export function DayPicker({ ruleset, opts, current, days, prev, next, samples }: Props) {
+  const href = (d: string) => strategyHref(d, ruleset, opts);
   const router = useRouter();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
@@ -47,7 +47,7 @@ export function DayPicker({ ruleset, nearMiss, current, days, prev, next, sample
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prev, next, router, ruleset, nearMiss]);
+  }, [prev, next, router, ruleset, opts]);
 
   return (
     <div className="flex flex-col gap-3">

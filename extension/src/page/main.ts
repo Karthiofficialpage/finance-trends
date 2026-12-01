@@ -8,7 +8,7 @@ import { AlertTracker, collectAlerts, type Alert } from "@trend/core/alerts";
 import { istClock, istDate, pickSession } from "@trend/core/session";
 import { levelsFor, openingAnchor, RULESETS, runDay } from "@trend/core/strategy";
 import { points, type DayResult } from "@trend/core/types";
-import { DEFAULT_SETTINGS, normalizeSettings, SOURCE, x5Suffix, type PageMessage, type Settings, type Status } from "../shared";
+import { DEFAULT_SETTINGS, normalizeSettings, SOURCE, optsSuffix, type PageMessage, type Settings, type Status } from "../shared";
 import { AlertCards, chime } from "./alerts-ui";
 import { Overlay, type Scene } from "./overlay";
 import { Panel } from "./panel";
@@ -110,7 +110,7 @@ function start() {
       summary: `Alerts work. Entries and exits for ${settings.ruleset} will look like this, the moment their candle closes.`,
       details: [
         ["Chart", tv.symbol()],
-        ["Rule set", `${settings.ruleset} · ${RULESETS[settings.ruleset].name}${x5Suffix(settings)}`],
+        ["Rule set", `${settings.ruleset} · ${RULESETS[settings.ruleset].name}${optsSuffix(settings)}`],
         ["Status", headline || "waiting for candles"],
       ],
       sticky: false,
@@ -148,7 +148,7 @@ function start() {
       if (!settings.panel) return panel.destroy();
       panel.render(
         container,
-        { ruleset: settings.ruleset, x5: x5Suffix(settings), headline: text, live, result, lastClose, recent, alerts: settings.alerts.enabled },
+        { ruleset: settings.ruleset, x5: optsSuffix(settings), headline: text, live, result, lastClose, recent, alerts: settings.alerts.enabled },
         tv.isDark(),
       );
     };
@@ -189,7 +189,7 @@ function start() {
       }
 
       const rs = RULESETS[settings.ruleset];
-      const result = runDay(s.bars, rs, s.final, settings.targetTolerance, settings.nearMiss);
+      const result = runDay(s.bars, rs, s.final, settings.targetTolerance, settings.nearMiss, settings.openingWatch);
       const lastBar = s.bars[s.bars.length - 1] ?? null;
       const date = istDate((s.bars[0] ?? s.forming)!.time);
       const doji = s.bars.length >= 2 && openingAnchor(s.bars[0], s.bars[1]) === null;

@@ -14,29 +14,42 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { clampNearMiss, type NearMiss, strategyHref } from "@/lib/strategy-url";
-import { MAX_TARGET_TOLERANCE, TARGET_TOLERANCE } from "@/lib/trend-core/strategy";
+import { clampNearMiss, clampWatch, type StrategyOpts, strategyHref } from "@/lib/strategy-url";
+import { MAX_OPENING_WATCH, MAX_TARGET_TOLERANCE, OPENING_WATCH, TARGET_TOLERANCE } from "@/lib/trend-core/strategy";
 import type { Rule, RuleSet } from "@/lib/types";
 
-type Props = { day: string; current: string; rulesets: RuleSet[]; nearMiss: NearMiss; x5Rule?: Rule };
+type Props = { day: string; current: string; rulesets: RuleSet[]; opts: StrategyOpts; x5Rule?: Rule; e4Rule?: Rule };
 
-export function RulesetSwitch({ day, current, rulesets, nearMiss, x5Rule }: Props) {
+export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const go = (rs: string, n: NearMiss) => start(() => router.push(strategyHref(day, rs, n)));
+  const go = (rs: string, n: StrategyOpts) => start(() => router.push(strategyHref(day, rs, n)));
 
   // the typed value; applied on Enter / blur so the page does not reload on every keystroke
-  const [draft, setDraft] = useState(String(nearMiss.pts));
-  const [shown, setShown] = useState(nearMiss.pts);
-  if (shown !== nearMiss.pts) {
+  const [draft, setDraft] = useState(String(opts.pts));
+  const [shown, setShown] = useState(opts.pts);
+  if (shown !== opts.pts) {
     // the URL changed (back button, another link): follow it (state adjusted during render, no effect)
-    setShown(nearMiss.pts);
-    setDraft(String(nearMiss.pts));
+    setShown(opts.pts);
+    setDraft(String(opts.pts));
   }
   const apply = () => {
     const pts = clampNearMiss(Number(draft));
     setDraft(String(pts));
-    if (pts !== nearMiss.pts) go(current, { ...nearMiss, pts });
+    if (pts !== opts.pts) go(current, { ...opts, pts });
+  };
+
+  // E4 minutes, same draft-then-apply pattern
+  const [watchDraft, setWatchDraft] = useState(String(opts.watch));
+  const [watchShown, setWatchShown] = useState(opts.watch);
+  if (watchShown !== opts.watch) {
+    setWatchShown(opts.watch);
+    setWatchDraft(String(opts.watch));
+  }
+  const applyWatch = () => {
+    const watch = clampWatch(Number(watchDraft));
+    setWatchDraft(String(watch));
+    if (watch !== opts.watch) go(current, { ...opts, watch });
   };
 
   return (
@@ -48,7 +61,7 @@ export function RulesetSwitch({ day, current, rulesets, nearMiss, x5Rule }: Prop
           variant="outline"
           size="sm"
           value={current}
-          onValueChange={(v) => v && go(v, nearMiss)}
+          onValueChange={(v) => v && go(v, opts)}
           aria-label="Rule set"
         >
           {rulesets.map((r) => (
@@ -67,8 +80,8 @@ export function RulesetSwitch({ day, current, rulesets, nearMiss, x5Rule }: Prop
         <Switch
           id="x5"
           size="sm"
-          checked={nearMiss.on}
-          onCheckedChange={(on) => go(current, { ...nearMiss, on })}
+          checked={opts.on}
+          onCheckedChange={(on) => go(current, { ...opts, on })}
           aria-label="X5 near-miss target"
         />
         <Label htmlFor="x5" className="text-sm font-normal">
@@ -83,19 +96,45 @@ export function RulesetSwitch({ day, current, rulesets, nearMiss, x5Rule }: Prop
             max={MAX_TARGET_TOLERANCE}
             step={0.5}
             value={draft}
-            disabled={!nearMiss.on}
+            disabled={!opts.on}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={apply}
             onKeyDown={(e) => {
               if (e.key === "Enter") apply();
-              if (e.key === "Escape") setDraft(String(nearMiss.pts));
+              if (e.key === "Escape") setDraft(String(opts.pts));
             }}
             aria-label="X5 near-miss distance in points"
             className="h-7 w-16 px-2 text-right tabular-nums"
           />
           <span>pts</span>
         </div>
-        <X5Info rule={x5Rule} nearMiss={nearMiss} />
+        <X5Info rule={x5Rule} opts={opts} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="e4" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">E4</span> Opening watch
+        </Label>
+        <div className="flex items-center gap-1 text-sm text-muted-foreground">
+          <Input
+            id="e4"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={MAX_OPENING_WATCH}
+            step={5}
+            value={watchDraft}
+            onChange={(e) => setWatchDraft(e.target.value)}
+            onBlur={applyWatch}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") applyWatch();
+              if (e.key === "Escape") setWatchDraft(String(opts.watch));
+            }}
+            aria-label="E4 opening watch in minutes (0 = off)"
+            className="h-7 w-16 px-2 text-right tabular-nums"
+          />
+          <span>min</span>
+        </div>
+        <E4Info rule={e4Rule} opts={opts} />
       </div>
       {pending && <Spinner className="text-muted-foreground" />}
     </div>
@@ -103,8 +142,8 @@ export function RulesetSwitch({ day, current, rulesets, nearMiss, x5Rule }: Prop
 }
 
 /** Rule-book card for X5: what it does, why it exists and where it is applied. */
-function X5Info({ rule, nearMiss }: { rule?: Rule; nearMiss: NearMiss }) {
-  const n = nearMiss.pts;
+function X5Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
+  const n = opts.pts;
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -118,7 +157,7 @@ function X5Info({ rule, nearMiss }: { rule?: Rule; nearMiss: NearMiss }) {
             X5
           </Badge>
           <span className="font-medium">{rule?.title ?? "Near-miss target"}</span>
-          <Badge variant="outline">{nearMiss.on ? `On · ±${n} pts` : "Off · exact touch"}</Badge>
+          <Badge variant="outline">{opts.on ? `On · ±${n} pts` : "Off · exact touch"}</Badge>
         </div>
 
         <Section title="Rule">
@@ -140,9 +179,9 @@ function X5Info({ rule, nearMiss }: { rule?: Rule; nearMiss: NearMiss }) {
               wins a same-candle tie).
             </li>
             <li>
-              Sell trades: low ≤ target + {n}. Buy trades: high ≥ target − {n}. R4 bets use the same check.
+              Sell trades: low ≤ target + {n}. Buy trades: high ≥ target − {n}. R4 and B3 bets use the same check.
             </li>
-            <li>Every rule set (v1, v2, v3). Entries and skipped signals are not affected.</li>
+            <li>Every rule set (v1-v4). Entries and skipped signals are not affected.</li>
             <li>
               On this page: the chart, replay, alerts, the rule-set comparison and the month strip. The extension has
               its own setting in its popup.
@@ -153,6 +192,67 @@ function X5Info({ rule, nearMiss }: { rule?: Rule; nearMiss: NearMiss }) {
         <Separator />
         <Button variant="outline" size="sm" className="w-fit" asChild>
           <Link href="/rules#X5">
+            Open in rule book <ArrowRightIcon />
+          </Link>
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Rule-book card for E4: no entries while the open is watched. */
+function E4Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
+  const m = opts.watch;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label="About rule E4" className="text-muted-foreground">
+          <InfoIcon />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] gap-3 p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary" className="font-mono">
+            E4
+          </Badge>
+          <span className="font-medium">{rule?.title ?? "Opening watch"}</span>
+          <Badge variant="outline">{m > 0 ? `On · ${m} min` : "Off"}</Badge>
+        </div>
+
+        <Section title="Rule">
+          {m > 0 ? (
+            <>
+              No entries in the first <b className="text-foreground">{m} minutes</b> after 09:15. Signals in that time
+              are skipped (E4); the first entry can come on the candle that opens {m} minutes after 09:15.
+            </>
+          ) : (
+            "Off: entries are allowed from the 3rd candle (09:17)."
+          )}{" "}
+          0 switches it off; up to {MAX_OPENING_WATCH} minutes. Default {OPENING_WATCH}.
+        </Section>
+
+        <Section title="Why">
+          The open is noisy. We watch it first to see that price respects the day&apos;s 50-pt grid before trading it.
+        </Section>
+
+        <Section title="Where it is applied">
+          <ul className="flex list-disc flex-col gap-1 pl-4">
+            <li>Grid entries (E1), 3rd-occurrence bets (R4) and 3rd near-touch bets (B3).</li>
+            <li>
+              Zones (R1-R5) and bands (B1-B2) keep counting during the watch, so a pattern that forms then can still
+              trade after it.
+            </li>
+            <li>Every rule set (v1-v4). Exits are not affected.</li>
+            <li>
+              On this page: the chart, replay, alerts, the rule-set comparison and the month strip. The extension has
+              its own setting in its popup.
+            </li>
+          </ul>
+        </Section>
+
+        <Separator />
+        <Button variant="outline" size="sm" className="w-fit" asChild>
+          <Link href="/rules#E4">
             Open in rule book <ArrowRightIcon />
           </Link>
         </Button>

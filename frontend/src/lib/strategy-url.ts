@@ -1,9 +1,12 @@
-import { MAX_TARGET_TOLERANCE, TARGET_TOLERANCE } from "@/lib/trend-core/strategy";
+import { MAX_OPENING_WATCH, MAX_TARGET_TOLERANCE, OPENING_WATCH, TARGET_TOLERANCE } from "@/lib/trend-core/strategy";
 
-/** Rule X5 near-miss target: on/off switch plus its distance in points. */
-export type NearMiss = { on: boolean; pts: number };
+/**
+ * The optional rules that work with every rule set: X5 near-miss target (on/off switch plus its
+ * distance in points) and E4 opening watch (minutes after the open with no entries, 0 = off).
+ */
+export type StrategyOpts = { on: boolean; pts: number; watch: number };
 
-export const DEFAULT_NEAR_MISS: NearMiss = { on: true, pts: TARGET_TOLERANCE };
+export const DEFAULT_OPTS: StrategyOpts = { on: true, pts: TARGET_TOLERANCE, watch: OPENING_WATCH };
 
 /** Clamp to the accepted range and to 0.25-pt steps; NaN falls back to the default. */
 export function clampNearMiss(pts: number): number {
@@ -11,21 +14,36 @@ export function clampNearMiss(pts: number): number {
   return Math.min(MAX_TARGET_TOLERANCE, Math.max(0, Math.round(pts * 4) / 4));
 }
 
-/** Reads `x5=off` and `near=<pts>` from the replay page URL. */
-export function parseNearMiss(x5: unknown, near: unknown): NearMiss {
-  const raw = typeof near === "string" && near.trim() !== "" ? Number(near) : TARGET_TOLERANCE;
-  return { on: x5 !== "off", pts: clampNearMiss(raw) };
+/** E4 minutes: whole minutes from 0 to MAX_OPENING_WATCH; NaN falls back to the default. */
+export function clampWatch(min: number): number {
+  if (!Number.isFinite(min)) return OPENING_WATCH;
+  return Math.min(MAX_OPENING_WATCH, Math.max(0, Math.round(min)));
 }
 
-/** Replay page URL. X5 is on at 2 pts by default, so only "off" and a non-default distance go in the URL. */
-export function strategyHref(day: string | null, ruleset: string, nearMiss: NearMiss = DEFAULT_NEAR_MISS) {
+const num = (v: unknown, fallback: number) => (typeof v === "string" && v.trim() !== "" ? Number(v) : fallback);
+
+/** Reads `x5=off`, `near=<pts>` and `watch=<min>` from the replay page URL. */
+export function parseOpts(x5: unknown, near: unknown, watch: unknown): StrategyOpts {
+  return {
+    on: x5 !== "off",
+    pts: clampNearMiss(num(near, TARGET_TOLERANCE)),
+    watch: clampWatch(num(watch, OPENING_WATCH)),
+  };
+}
+
+/** Replay page URL. Only values that differ from the defaults (X5 on at 2 pts, E4 30 min) go in the URL. */
+export function strategyHref(day: string | null, ruleset: string, opts: StrategyOpts = DEFAULT_OPTS) {
   const q = new URLSearchParams();
   if (day) q.set("day", day);
   q.set("rules", ruleset);
-  if (!nearMiss.on) q.set("x5", "off");
-  if (nearMiss.pts !== TARGET_TOLERANCE) q.set("near", String(nearMiss.pts));
+  if (!opts.on) q.set("x5", "off");
+  if (opts.pts !== TARGET_TOLERANCE) q.set("near", String(opts.pts));
+  if (opts.watch !== OPENING_WATCH) q.set("watch", String(opts.watch));
   return `/strategy?${q}` as const;
 }
 
 /** Short label, e.g. "X5 ±3" (or "" when switched off). */
-export const nearMissLabel = (n: NearMiss) => (n.on ? `X5 ±${n.pts}` : "");
+export const nearMissLabel = (n: StrategyOpts) => (n.on ? `X5 ±${n.pts}` : "");
+
+/** Short label, e.g. "E4 30 min" (or "" when switched off). */
+export const watchLabel = (n: StrategyOpts) => (n.watch > 0 ? `E4 ${n.watch} min` : "");

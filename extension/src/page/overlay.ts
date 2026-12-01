@@ -348,7 +348,7 @@ export class Overlay {
         if (s.layers.labels) {
           const off = t.side === "up" ? -1 : 1;
           const sign = t.side === "up" ? "+" : "−";
-          const tag = t.rule === "R4" ? "R4" : `${sign}${triggerDistance(t.side, t.level, t.entryPrice).toFixed(2)}`;
+          const tag = t.rule !== "E1" ? t.rule : `${sign}${triggerDistance(t.side, t.level, t.entryPrice).toFixed(2)}`;
           pill(ctx, placed, `#${i + 1} ${tag}`, xe, ye, off, c.fg, c.panel, col);
         }
       });

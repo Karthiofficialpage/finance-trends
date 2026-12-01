@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampNearMiss, normalizeSettings, x5Suffix } from "../src/shared";
+import { clampNearMiss, clampWatch, normalizeSettings, optsSuffix } from "../src/shared";
 
 describe("X5 near-miss setting", () => {
   it("defaults to 2 pts for old saved settings", () => {
@@ -9,7 +9,18 @@ describe("X5 near-miss setting", () => {
     expect([clampNearMiss(-3), clampNearMiss(99), clampNearMiss("3.1"), clampNearMiss("abc")]).toEqual([0, 25, 3, 2]);
   });
   it("labels the rule set", () => {
-    expect(x5Suffix({ targetTolerance: true, nearMiss: 3.5 })).toBe(" + X5 ±3.5");
-    expect(x5Suffix({ targetTolerance: false, nearMiss: 3.5 })).toBe("");
+    expect(optsSuffix({ targetTolerance: true, nearMiss: 3.5, openingWatch: 0 })).toBe(" + X5 ±3.5");
+    expect(optsSuffix({ targetTolerance: false, nearMiss: 3.5, openingWatch: 0 })).toBe("");
+    expect(optsSuffix({ targetTolerance: true, nearMiss: 2, openingWatch: 30 })).toBe(" + X5 ±2 + E4 30 min");
+  });
+});
+
+describe("E4 opening watch setting", () => {
+  it("defaults to 30 min for old saved settings", () => {
+    expect(normalizeSettings({ targetTolerance: true }).openingWatch).toBe(30);
+    expect(normalizeSettings({ openingWatch: 0 }).openingWatch).toBe(0);
+  });
+  it("clamps to whole minutes from 0 to 180", () => {
+    expect([clampWatch(-5), clampWatch(999), clampWatch("44.6"), clampWatch("abc")]).toEqual([0, 180, 45, 30]);
   });
 });

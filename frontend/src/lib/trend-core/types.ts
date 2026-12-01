@@ -14,6 +14,7 @@ export type RuleSet = {
   ruleIds: readonly string[];
   maxTriggerDistance: number | null; // E2
   zones: boolean; // R1-R5
+  bands: boolean; // B1-B3
 };
 
 export type Trade = {
@@ -25,7 +26,7 @@ export type Trade = {
   exitTime: number;
   exitPrice: number;
   outcome: Outcome;
-  rule: "E1" | "R4";
+  rule: "E1" | "R4" | "B3"; // grid entry, 3rd-occurrence zone bet, 3rd near-touch in the band
 };
 
 /** A trade still running at the last closed candle (live sessions only). */

@@ -1,5 +1,12 @@
 /** Settings and messages shared by the popup, the bridge (isolated world) and the page script. */
-import { DEFAULT_RULESET, MAX_TARGET_TOLERANCE, RULESETS, TARGET_TOLERANCE } from "@trend/core/strategy";
+import {
+  DEFAULT_RULESET,
+  MAX_OPENING_WATCH,
+  MAX_TARGET_TOLERANCE,
+  OPENING_WATCH,
+  RULESETS,
+  TARGET_TOLERANCE,
+} from "@trend/core/strategy";
 
 export type Layers = {
   levels: boolean; // starting line, 50-pt levels, ±15 trigger bands
@@ -23,6 +30,7 @@ export type Settings = {
   ruleset: string;
   targetTolerance: boolean; // X5 on/off: a low/high within `nearMiss` pts of the target counts as a touch (any rule set)
   nearMiss: number; // X5 distance in points (0 to MAX_TARGET_TOLERANCE)
+  openingWatch: number; // E4: minutes after the open with no entries (0 = off, up to MAX_OPENING_WATCH)
   layers: Layers;
   panel: boolean;
   alerts: AlertSettings;
@@ -33,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ruleset: DEFAULT_RULESET,
   targetTolerance: true,
   nearMiss: TARGET_TOLERANCE,
+  openingWatch: OPENING_WATCH,
   layers: { levels: true, trades: true, skips: true, zones: true, labels: true },
   panel: true,
   alerts: { enabled: true, notify: true, sound: true, start: false, skips: false, zones: false },
@@ -45,9 +54,16 @@ export function clampNearMiss(v: unknown): number {
   return Math.min(MAX_TARGET_TOLERANCE, Math.max(0, Math.round(n * 4) / 4));
 }
 
-/** Short rule-set suffix for X5, e.g. " + X5 ±2" (empty when switched off). */
-export const x5Suffix = (s: Pick<Settings, "targetTolerance" | "nearMiss">) =>
-  s.targetTolerance ? ` + X5 ±${s.nearMiss}` : "";
+/** E4 minutes: whole minutes from 0 to MAX_OPENING_WATCH; anything else falls back to the default. */
+export function clampWatch(v: unknown): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return OPENING_WATCH;
+  return Math.min(MAX_OPENING_WATCH, Math.max(0, Math.round(n)));
+}
+
+/** Short rule-set suffix for X5 and E4, e.g. " + X5 ±2 + E4 30 min" (each left out when switched off). */
+export const optsSuffix = (s: Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch">) =>
+  (s.targetTolerance ? ` + X5 ±${s.nearMiss}` : "") + (s.openingWatch > 0 ? ` + E4 ${s.openingWatch} min` : "");
 
 export function normalizeSettings(raw: unknown): Settings {
   const s = (raw ?? {}) as Partial<Settings>;
@@ -59,6 +75,7 @@ export function normalizeSettings(raw: unknown): Settings {
     targetTolerance:
       typeof s.targetTolerance === "boolean" ? s.targetTolerance : DEFAULT_SETTINGS.targetTolerance,
     nearMiss: clampNearMiss(s.nearMiss),
+    openingWatch: clampWatch(s.openingWatch),
     layers,
     panel: typeof s.panel === "boolean" ? s.panel : DEFAULT_SETTINGS.panel,
     alerts,

@@ -93,7 +93,7 @@ export type Order = {
   reward: number; // points from entry to target
   risk: number; // points from entry to the stop line
   reason: string; // one plain sentence: why now
-  rule: string; // E1 grid entry, R4 third-push reversal
+  rule: string; // E1 grid entry, R4 third-push reversal, B3 3rd near-touch in the band
   ruleset: string;
   // exits only
   outcome?: "target" | "failed" | "eod";
@@ -114,7 +114,9 @@ function entryAlert(t: Trade | OpenTrade, r: DayResult, ctx: AlertContext): Aler
   const reason =
     t.rule === "R4"
       ? `3rd push into the ${long ? "support" : "resistance"} zone at ${istClock(t.entryTime)}: betting on a reversal`
-      : `${long ? "Green" : "Red"} ${istClock(t.entryTime)} candle closed ${fmt(triggerDistance(t.side, t.level, t.entryPrice))} pts ${long ? "above" : "below"} ${lineName(t.level, r.anchor)} (${fmt(t.level)})`;
+      : t.rule === "B3"
+        ? `3rd near-touch of the ${long ? "support" : "resistance"} at ${fmt(t.level)} at ${istClock(t.entryTime)}, no wick reached the band's levels: betting on ${fmt(t.target)}`
+        : `${long ? "Green" : "Red"} ${istClock(t.entryTime)} candle closed ${fmt(triggerDistance(t.side, t.level, t.entryPrice))} pts ${long ? "above" : "below"} ${lineName(t.level, r.anchor)} (${fmt(t.level)})`;
   const order: Order = {
     action,
     intent: "enter",
