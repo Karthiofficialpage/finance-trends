@@ -1,5 +1,6 @@
 @echo off
 rem Double-click to run Trend (production build) on Windows.
+rem Pulls the market data the CSV is missing (last ~30 days from Yahoo) before starting.
 rem Also builds the Chrome extension for TradingView into extension\dist (see extension\README.md).
 rem Needs Node.js 20.9+; installs uv (which brings Python) on first run if it is missing.
 setlocal

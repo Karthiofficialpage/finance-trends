@@ -4,14 +4,21 @@ The raw minute CSV is ~55 MB; it is converted once to Parquet (columnar, typed, 
 so every later load is a fast, typed read instead of a CSV parse.
 """
 
+import re
 from pathlib import Path
+from typing import BinaryIO
 
 import pandas as pd
 
 OHLC = ["open", "high", "low", "close"]
 
 
-def load_csv(path: Path) -> pd.DataFrame:
+def slug(name: str) -> str:
+    """File stem -> the `<name>` in data/nifty_1m_<name>.parquet."""
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
+
+def load_csv(path: Path | BinaryIO) -> pd.DataFrame:
     df = pd.read_csv(path, engine="pyarrow")
     df.columns = [c.strip().lower() for c in df.columns]
     date_col = next((c for c in ("date", "datetime", "timestamp", "time") if c in df.columns), df.columns[0])

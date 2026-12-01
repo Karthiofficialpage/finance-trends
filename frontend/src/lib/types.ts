@@ -92,3 +92,37 @@ export type Rule = { id: string; title: string; detail: string; added: string; n
 export type RuleCategory = { id: string; name: string; summary: string; rules: Rule[] };
 
 export type RuleBook = { engine: string; default_ruleset: string; rulesets: RuleSet[]; categories: RuleCategory[] };
+
+export type SyncResult = {
+  ok: boolean;
+  source: "yahoo" | "upload";
+  trigger: "manual" | "auto" | "startup" | "upload";
+  started: string; // IST "YYYY-MM-DD HH:MM:SS"
+  finished: string;
+  message: string;
+  rows_added: number;
+  days_added: string[];
+  requested_from: string | null;
+  requested_to: string | null;
+  last_bar_before: string | null;
+  last_bar_after: string | null;
+};
+
+export type DataStatus = {
+  source_file: string;
+  source_path: string;
+  exists: boolean;
+  size_mb: number;
+  first_bar: string | null;
+  last_bar: string | null;
+  now_ist: string;
+  expected_day: string; // latest weekday whose session has closed
+  up_to_date: boolean;
+  yahoo_from: string; // oldest day Yahoo still serves 1-minute bars for
+  unreachable_gap: { from: string; to: string } | null; // missing days too old for Yahoo
+  running: boolean;
+  auto_sync: boolean;
+  auto_sync_time: string;
+  next_auto: string | null;
+  last_sync: SyncResult | null;
+};

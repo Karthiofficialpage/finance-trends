@@ -26,6 +26,19 @@ class Settings(BaseSettings):
     data_dir: Path = BACKEND_ROOT / "data"
     artifacts_dir: Path = BACKEND_ROOT / "artifacts"
 
+    # Market-data sync (the Data page and the daily auto-update)
+    source_csv: Path | None = None  # default: the largest CSV in data/raw/, else data/raw/NIFTY 50_minute.csv
+    auto_sync: bool = True  # pull new 1-minute bars on startup (if behind) and every weekday after the close
+    auto_sync_time: str = "15:45"  # IST, HH:MM
+
+    @property
+    def source_path(self) -> Path:
+        if self.source_csv:
+            return self.source_csv
+        raw = self.data_dir / "raw"
+        csvs = [p for p in raw.glob("*.csv") if not p.name.endswith(".example.csv")]
+        return max(csvs, key=lambda p: p.stat().st_size) if csvs else raw / "NIFTY 50_minute.csv"
+
     @property
     def is_production(self) -> bool:
         return self.env == "production"

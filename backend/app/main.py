@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -9,6 +11,7 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger, log_requests
 from app.services.bar_store import BarStore
+from app.services.data_sync import DataSync
 
 logger = get_logger(__name__)
 
@@ -19,6 +22,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.artifacts_dir.mkdir(parents=True, exist_ok=True)
     app.state.bars = BarStore.from_dir(settings.data_dir)
+
+    def reload_bars() -> None:
+        app.state.bars = BarStore.from_dir(settings.data_dir)
+
+    app.state.sync = sync = DataSync(settings, on_change=reload_bars)
+    auto = asyncio.create_task(sync.auto_loop()) if settings.auto_sync else None
     logger.info(
         "Starting %s v%s (%s)",
         settings.name,
@@ -27,6 +36,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         extra={"version": settings.version},
     )
     yield
+    if auto:
+        auto.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await auto
     logger.info("Shutting down")
 
 

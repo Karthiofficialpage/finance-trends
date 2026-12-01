@@ -92,6 +92,7 @@ Ctrl-C stops both. Other commands:
 | `./dev.sh setup` | install backend + frontend dependencies, create env files |
 | `./dev.sh data` | convert CSVs in `backend/data/raw/` to Parquet (skips unchanged files) |
 | `./dev.sh fetch 2026-11-01 2026-11-28` | add recent days from Yahoo Finance (~30 days of 1-minute bars) |
+| `./dev.sh sync` | append new bars from Yahoo to the source CSV (what the Data page does) |
 | `./dev.sh start` | start API + web only (`API_PORT=… WEB_PORT=…` to change ports) |
 | `./dev.sh check` | ruff, mypy, pytest, eslint, tsc |
 
@@ -153,6 +154,26 @@ Your friends unzip it and double-click the start file.
 
 The app reads `backend/data/nifty_1m_*.parquet`. Without data it still starts and shows how to add some.
 The dataset format and steps are in [backend/data/raw/README.md](backend/data/raw/README.md).
+
+### Keeping data up to date
+
+The **Data** page (http://localhost:3000/data) keeps the source CSV (`backend/data/raw/NIFTY 50_minute.csv`,
+the largest CSV there) current:
+
+- **Pull latest data** fetches 1-minute bars from Yahoo Finance from the last bar to now and appends them.
+  During market hours it adds the minutes closed so far. The replay sees the new days at once.
+- **Daily auto-update**: while the API runs it pulls every weekday at 15:45 IST, and once at startup if the
+  file is behind. `APP_AUTO_SYNC=false` turns it off, `APP_AUTO_SYNC_TIME=HH:MM` moves it (`backend/.env`).
+- **Pull a date range** re-fetches chosen days; **Upload a CSV** merges any 1-minute export, for example
+  to fill days Yahoo no longer has (it keeps only ~30 days). Existing rows are never changed; a merge
+  that inserts rows mid-file rewrites it and keeps the previous version as `<name>.csv.bak`.
+- **Start Trend** (macOS and Windows) pulls missing data before starting (`--no-sync` skips it).
+- Without the app: `./dev.sh sync` (or schedule it with cron / Task Scheduler).
+- Yahoo's minute bars freeze from about 15:15 IST and then jump to the official close; those bars are
+  dropped, so Yahoo days end at their last real minute (about 15:14) instead of 15:29.
+
+The API is `GET /api/v1/data/status`, `POST /api/v1/data/refresh` (`{"start","end"}` optional) and
+`POST /api/v1/data/upload` (CSV body). The last result is kept in `backend/data/sync_state.json`.
 
 ## Strategy
 

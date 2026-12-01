@@ -5,6 +5,7 @@
 #   ./dev.sh setup        install backend + frontend dependencies and env files
 #   ./dev.sh data         convert CSVs in backend/data/raw/ to Parquet
 #   ./dev.sh fetch FROM TO  download 1-minute NIFTY bars from Yahoo (last ~30 days only)
+#   ./dev.sh sync           append new bars from Yahoo to the source CSV (same as the Data page)
 #   ./dev.sh start        start API (:8000) and web (:3000); Ctrl-C stops both
 #   ./dev.sh check        lint, type-check and test everything
 #
@@ -56,6 +57,11 @@ fetch() {
   [ $# -eq 2 ] || fail "usage: ./dev.sh fetch FROM TO   (e.g. 2026-11-01 2026-11-28)"
   bold "Fetch $1 → $2 from Yahoo"
   (cd "$BACKEND" && uv run --quiet --extra live python scripts/fetch_yahoo_1m.py "$1" "$2") | sed 's/^/  /'
+}
+
+sync_data() {
+  bold "Sync source CSV from Yahoo"
+  (cd "$BACKEND" && uv run --quiet python -m scripts.sync_data "$@") | sed 's/^/  /'
 }
 
 port_free() { ! lsof -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
@@ -114,6 +120,7 @@ case "$cmd" in
   setup) setup ;;
   data) data ;;
   fetch) fetch "$@" ;;
+  sync) sync_data "$@" ;;
   start) start ;;
   check) check ;;
   -h|--help|help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;

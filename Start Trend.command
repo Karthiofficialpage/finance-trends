@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Double-click in Finder to run Trend (production build) on this Mac.
+# Pulls the market data the CSV is missing (last ~30 days from Yahoo) before starting.
 # Also builds the Chrome extension for TradingView into extension/dist (see extension/README.md).
 # Needs Node.js 20.9+; installs uv (which brings Python) on first run if it is missing.
 cd "$(dirname "$0")" || exit 1

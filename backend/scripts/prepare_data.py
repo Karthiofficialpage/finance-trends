@@ -3,15 +3,10 @@
 Usage: uv run python -m scripts.prepare_data
 """
 
-import re
 import sys
 
 from app.core.config import get_settings
-from app.ml.data import load_csv
-
-
-def slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+from app.ml.data import load_csv, slug
 
 
 def main() -> int:

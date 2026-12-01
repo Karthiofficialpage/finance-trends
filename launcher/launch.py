@@ -7,6 +7,7 @@ Standard library only.
     python launcher/launch.py            build what's stale (app + Chrome extension), start API + web,
                                          open the browser
     python launcher/launch.py --rebuild  force a fresh frontend build
+    python launcher/launch.py --no-sync  don't pull missing market data from Yahoo before starting
     python launcher/launch.py package    zip the project (+ market data) to share with friends
 
 Logs are JSON Lines, one object per line, all written through `JsonlLog` below:
@@ -203,6 +204,52 @@ def env_files() -> None:
     if not env.exists():
         shutil.copy(BACKEND / ".env.example", env)
         info("created backend/.env")
+
+
+def auto_sync_enabled() -> bool:
+    """APP_AUTO_SYNC from the environment or backend/.env (on unless set to false/0/no/off)."""
+    value = os.environ.get("APP_AUTO_SYNC")
+    env = BACKEND / ".env"
+    if value is None and env.exists():
+        for line in env.read_text(encoding="utf-8", errors="replace").splitlines():
+            key, _, val = line.strip().partition("=")
+            if key.strip().upper() == "APP_AUTO_SYNC":
+                value = val.strip().strip("\"'")
+    return (value or "true").lower() not in ("false", "0", "no", "off")
+
+
+def sync_data() -> None:
+    """Append the bars the source CSV is missing (Yahoo keeps ~30 days). Never blocks the start."""
+    info("pulling missing market data from Yahoo (--no-sync to skip)")
+    log = setup_log(BACKEND / "logs" / "setup.jsonl", "api")
+    started = time.monotonic()
+    try:
+        res = subprocess.run(
+            [sys.executable, "-m", "scripts.sync_data"],
+            cwd=BACKEND,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        info("data update timed out; starting with the data you have")
+        log.write("warning", "launcher", "sync_data timed out", duration_ms=180_000)
+        return
+    lines = (res.stdout + res.stderr).splitlines()
+    for raw in lines:
+        log.line(raw, "sync_data")
+    log.write(
+        "info" if res.returncode == 0 else "warning",
+        "launcher",
+        f"sync_data exited {res.returncode}",
+        exit_code=res.returncode,
+        duration_ms=round((time.monotonic() - started) * 1000),
+    )
+    summary = res.stdout.strip().splitlines()[:1] if res.returncode == 0 else lines[-1:]
+    note = summary[0] if summary else "no output"
+    info(note if res.returncode == 0 else f"data update skipped, starting with the data you have ({note})")
 
 
 def prepare_data() -> None:
@@ -418,6 +465,8 @@ def start(args: argparse.Namespace) -> None:
         bold("Setup")
         check_node()
         env_files()
+        if not args.no_sync and auto_sync_enabled():
+            sync_data()
         prepare_data()
         npm_install()
         if not args.no_extension:
@@ -533,6 +582,7 @@ def main() -> int:
     parser.add_argument("--rebuild", action="store_true", help="force a fresh frontend + extension build")
     parser.add_argument("--no-extension", action="store_true", help="don't build the Chrome extension")
     parser.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    parser.add_argument("--no-sync", action="store_true", help="don't pull missing market data first")
     parser.add_argument("--api-port", type=int, default=int(os.environ.get("API_PORT", 8000)))
     parser.add_argument("--web-port", type=int, default=int(os.environ.get("WEB_PORT", 3000)))
     args = parser.parse_args()

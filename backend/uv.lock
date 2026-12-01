@@ -1611,10 +1611,6 @@ dependencies = [
     { name = "scikit-learn" },
     { name = "scipy" },
     { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.optional-dependencies]
-live = [
     { name = "yfinance" },
 ]
 
@@ -1640,7 +1636,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.9.1" },
     { name = "scipy", specifier = ">=1.18.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
-    { name = "yfinance", marker = "extra == 'live'", specifier = ">=1.8.0" },
+    { name = "yfinance", specifier = ">=1.8.0" },
 ]
 provides-extras = ["live"]
 

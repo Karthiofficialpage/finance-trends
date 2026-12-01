@@ -1,11 +1,14 @@
 import "server-only";
 
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 
 import { env } from "./env";
 import { createLogger, isNextControlFlow } from "./logger";
 import type { NearMiss } from "./strategy-url";
-import type { DayDetail, DaysIndex, MonthSummary, RuleBook } from "./types";
+import type { DataStatus, DayDetail, DaysIndex, MonthSummary, RuleBook, SyncResult } from "./types";
+
+/** Cache tag on everything derived from the bars; the Data page expires it after adding data. */
+export const BARS_TAG = "bars";
 
 export type Health = {
   status: "ok";
@@ -25,24 +28,35 @@ export class ApiError extends Error {
 
 const log = createLogger("api");
 
-async function get<T>(path: string): Promise<T> {
+async function request<T>(method: "GET" | "POST", path: string, init: RequestInit = {}, timeoutMs = 10_000): Promise<T> {
   const start = performance.now();
   const ms = () => Math.round(performance.now() - start);
   let res: Response;
   try {
     res = await fetch(`${env.apiUrl}/api/v1${path}`, {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(10_000),
+      ...init,
+      method,
+      headers: { Accept: "application/json", ...init.headers },
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    if (!isNextControlFlow(err)) log.error(`GET ${path} unreachable`, { path, duration_ms: ms(), error: err });
+    if (!isNextControlFlow(err)) log.error(`${method} ${path} unreachable`, { path, duration_ms: ms(), error: err });
     throw err;
   }
   const level = res.ok ? "info" : res.status >= 500 ? "error" : "warn";
-  log[level](`GET ${path} ${res.status}`, { path, status: res.status, duration_ms: ms() });
-  if (!res.ok) throw new ApiError(`GET ${path} failed: ${res.status}`, res.status);
+  log[level](`${method} ${path} ${res.status}`, { path, status: res.status, duration_ms: ms() });
+  if (!res.ok) {
+    // FastAPI puts the reason in `detail`
+    const detail = await res
+      .json()
+      .then((b: { detail?: unknown }) => (typeof b.detail === "string" ? b.detail : null))
+      .catch(() => null);
+    throw new ApiError(detail ?? `${method} ${path} failed: ${res.status}`, res.status);
+  }
   return (await res.json()) as T;
 }
+
+const get = <T,>(path: string) => request<T>("GET", path);
 
 export async function getHealth(): Promise<Health | null> {
   try {
@@ -55,6 +69,7 @@ export async function getHealth(): Promise<Health | null> {
 export async function getDays(): Promise<DaysIndex> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(BARS_TAG);
   return get<DaysIndex>("/strategy/days");
 }
 
@@ -68,6 +83,7 @@ const x5Query = (n: NearMiss) => (n.on ? `tolerance=true&near_miss=${n.pts}` : "
 export async function getDay(day: string, ruleset: string, nearMiss: NearMiss, engine: string): Promise<DayDetail> {
   "use cache";
   cacheLife("hours");
+  cacheTag(BARS_TAG);
   return get<DayDetail>(
     `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(nearMiss)}&v=${engine}`,
   );
@@ -76,6 +92,7 @@ export async function getDay(day: string, ruleset: string, nearMiss: NearMiss, e
 export async function getMonth(month: string, ruleset: string, nearMiss: NearMiss, engine: string): Promise<MonthSummary> {
   "use cache";
   cacheLife("hours");
+  cacheTag(BARS_TAG);
   return get<MonthSummary>(
     `/strategy/months/${month}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(nearMiss)}&v=${engine}`,
   );
@@ -86,4 +103,24 @@ export async function getRuleBook(): Promise<RuleBook> {
   "use cache";
   cacheLife("seconds");
   return get<RuleBook>("/strategy/rules");
+}
+
+/** Source CSV state and the last update. Never cached: it changes while a pull runs. */
+export async function getDataStatus(): Promise<DataStatus> {
+  return get<DataStatus>("/data/status");
+}
+
+/** Pull new 1-minute bars from Yahoo into the source CSV. A month of bars can take a while. */
+export async function refreshData(range: { start?: string; end?: string } = {}): Promise<SyncResult> {
+  return request<SyncResult>(
+    "POST",
+    "/data/refresh",
+    { body: JSON.stringify(range), headers: { "Content-Type": "application/json" } },
+    180_000,
+  );
+}
+
+/** Merge an uploaded CSV into the source CSV. */
+export async function uploadData(body: Blob): Promise<SyncResult> {
+  return request<SyncResult>("POST", "/data/upload", { body, headers: { "Content-Type": "text/csv" } }, 300_000);
 }

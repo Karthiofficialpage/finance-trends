@@ -14,12 +14,12 @@ dependencies = [
     "scikit-learn>=1.9.1",
     "scipy>=1.18.1",
     "uvicorn[standard]>=0.32",
+    "yfinance>=1.8.0",
 ]
 
 [project.optional-dependencies]
-live = [
-    "yfinance>=1.8.0",
-]
+# kept so `--extra live` in older commands still works; yfinance is now a core dependency
+live = []
 
 [dependency-groups]
 dev = [

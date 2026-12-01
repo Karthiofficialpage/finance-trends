@@ -1,7 +1,8 @@
 from fastapi import APIRouter
 
-from app.api.v1.routes import health, strategy
+from app.api.v1.routes import data, health, strategy
 
 api_router = APIRouter()
 api_router.include_router(health.router)
 api_router.include_router(strategy.router)
+api_router.include_router(data.router)

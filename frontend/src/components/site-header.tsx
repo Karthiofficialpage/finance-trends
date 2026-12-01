@@ -19,6 +19,9 @@ export function SiteHeader() {
           <Button variant="ghost" size="sm" asChild>
             <Link href="/rules">Rule book</Link>
           </Button>
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/data">Data</Link>
+          </Button>
         </nav>
         <div className="ml-auto">
           <ModeToggle />
