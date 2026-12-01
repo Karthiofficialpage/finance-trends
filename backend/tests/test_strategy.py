@@ -248,3 +248,13 @@ def test_support_is_the_mirror() -> None:
 
 def test_v2_ignores_zones() -> None:
     assert _v3([AWAY, PUSH, DROP, AWAY, PUSH2, DROP, AWAY, PUSH], rs="v2").zones == []
+
+
+def test_near_miss_distance_is_adjustable() -> None:
+    # low 41.5 is 1.5 pts short of target 40: a touch at 2 pts, not at 1 pt; 2.5 short is a touch at 3 pts
+    near = _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 41.5, 45)])
+    assert run_day(near, near_miss=1).trades[0].outcome is Outcome.EOD  # type: ignore[union-attr]
+    far = _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 42.5, 45)])
+    (t,) = run_day(far, near_miss=3).trades  # type: ignore[union-attr]
+    assert (t.outcome, t.exit_price) == (Outcome.TARGET, 42.5)
+    assert run_day(far, tolerance=False, near_miss=3).trades[0].outcome is Outcome.EOD  # type: ignore[union-attr]

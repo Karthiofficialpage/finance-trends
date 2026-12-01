@@ -1,5 +1,5 @@
 /** Settings and messages shared by the popup, the bridge (isolated world) and the page script. */
-import { DEFAULT_RULESET, RULESETS } from "@trend/core/strategy";
+import { DEFAULT_RULESET, MAX_TARGET_TOLERANCE, RULESETS, TARGET_TOLERANCE } from "@trend/core/strategy";
 
 export type Layers = {
   levels: boolean; // starting line, 50-pt levels, ±15 trigger bands
@@ -21,7 +21,8 @@ export type AlertSettings = {
 export type Settings = {
   enabled: boolean;
   ruleset: string;
-  targetTolerance: boolean; // X5: a low/high within 2 pts of the target counts as a touch (any rule set)
+  targetTolerance: boolean; // X5 on/off: a low/high within `nearMiss` pts of the target counts as a touch (any rule set)
+  nearMiss: number; // X5 distance in points (0 to MAX_TARGET_TOLERANCE)
   layers: Layers;
   panel: boolean;
   alerts: AlertSettings;
@@ -31,10 +32,22 @@ export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   ruleset: DEFAULT_RULESET,
   targetTolerance: true,
+  nearMiss: TARGET_TOLERANCE,
   layers: { levels: true, trades: true, skips: true, zones: true, labels: true },
   panel: true,
   alerts: { enabled: true, notify: true, sound: true, start: false, skips: false, zones: false },
 };
+
+/** X5 distance: 0 to MAX_TARGET_TOLERANCE in 0.25-pt steps; anything else falls back to the default. */
+export function clampNearMiss(v: unknown): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return TARGET_TOLERANCE;
+  return Math.min(MAX_TARGET_TOLERANCE, Math.max(0, Math.round(n * 4) / 4));
+}
+
+/** Short rule-set suffix for X5, e.g. " + X5 ±2" (empty when switched off). */
+export const x5Suffix = (s: Pick<Settings, "targetTolerance" | "nearMiss">) =>
+  s.targetTolerance ? ` + X5 ±${s.nearMiss}` : "";
 
 export function normalizeSettings(raw: unknown): Settings {
   const s = (raw ?? {}) as Partial<Settings>;
@@ -45,6 +58,7 @@ export function normalizeSettings(raw: unknown): Settings {
     ruleset: typeof s.ruleset === "string" && s.ruleset in RULESETS ? s.ruleset : DEFAULT_RULESET,
     targetTolerance:
       typeof s.targetTolerance === "boolean" ? s.targetTolerance : DEFAULT_SETTINGS.targetTolerance,
+    nearMiss: clampNearMiss(s.nearMiss),
     layers,
     panel: typeof s.panel === "boolean" ? s.panel : DEFAULT_SETTINGS.panel,
     alerts,

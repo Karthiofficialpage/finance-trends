@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from app.core.logging import get_logger
-from app.ml.strategy import DEFAULT_RULESET, RULESETS, DayResult, run_day
+from app.ml.strategy import DEFAULT_RULESET, RULESETS, TARGET_TOLERANCE, DayResult, run_day
 
 logger = get_logger(__name__)
 
@@ -65,8 +65,15 @@ class BarStore:
         nxt = self._days[i + 1] if i + 1 < len(self._days) else None
         return prev, nxt
 
-    def result(self, d: date, ruleset: str = DEFAULT_RULESET, tolerance: bool = True) -> DayResult | None:
-        return self._result(d, ruleset, tolerance)
+    def result(
+        self,
+        d: date,
+        ruleset: str = DEFAULT_RULESET,
+        tolerance: bool = True,
+        near_miss: float = TARGET_TOLERANCE,
+    ) -> DayResult | None:
+        # X5 off ignores the distance, so share one cache entry for every off request
+        return self._result(d, ruleset, tolerance, float(near_miss) if tolerance else 0.0)
 
-    def _compute(self, d: date, ruleset: str, tolerance: bool) -> DayResult | None:
-        return run_day(self.bars(d), RULESETS[ruleset], tolerance)
+    def _compute(self, d: date, ruleset: str, tolerance: bool, near_miss: float) -> DayResult | None:
+        return run_day(self.bars(d), RULESETS[ruleset], tolerance, near_miss)

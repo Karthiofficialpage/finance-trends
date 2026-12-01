@@ -107,3 +107,14 @@ def test_day_detail_tolerance_switch(client: TestClient) -> None:
     off = client.get("/api/v1/strategy/days/2026-11-02?tolerance=false").json()
     assert off["tolerance"] is False and off["rules"]["target_tolerance"] == 0
     assert off["trades"][0]["outcome"] == "target"  # an exact touch still counts
+
+
+def test_day_detail_near_miss_distance(client: TestClient) -> None:
+    three = client.get("/api/v1/strategy/days/2026-11-02?near_miss=3.5").json()
+    assert three["rules"]["target_tolerance"] == 3.5
+    off = client.get("/api/v1/strategy/days/2026-11-02?tolerance=false&near_miss=3.5").json()
+    assert off["rules"]["target_tolerance"] == 0
+    month = client.get("/api/v1/strategy/months/2026-11?near_miss=4").json()
+    assert month["target_tolerance"] == 4
+    assert client.get("/api/v1/strategy/days/2026-11-02?near_miss=-1").status_code == 422
+    assert client.get("/api/v1/strategy/days/2026-11-02?near_miss=99").status_code == 422

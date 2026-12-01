@@ -36,6 +36,21 @@
       button { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--edge);
         background: var(--card); color: var(--fg); cursor: pointer; }
       button:hover { border-color: var(--accent); }
+      .x5 { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+      .x5 label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+      .x5 .pts { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+      .x5 input[type="number"] { width: 56px; font: inherit; padding: 2px 4px; text-align: right; border-radius: 6px;
+        border: 1px solid var(--edge); background: var(--card); color: var(--fg); }
+      .x5 input[type="number"]:disabled { opacity: .5; }
+      .info { margin-left: auto; width: 20px; height: 20px; padding: 0; border-radius: 50%; font: italic 600 12px Georgia, serif;
+        color: var(--muted); line-height: 1; }
+      .info[aria-expanded="true"] { border-color: var(--accent); color: var(--fg); }
+      .rulebook { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card);
+        font-size: 12px; line-height: 1.45; color: var(--muted); }
+      .rulebook p { margin: 0 0 4px; } .rulebook b { color: var(--fg); }
+      .rulebook h3 { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; margin: 8px 0 2px; color: var(--muted); }
+      .rulebook ul { margin: 0; padding-left: 16px; }
+      .rulebook .tag { border: 1px solid var(--edge); border-radius: 4px; padding: 0 4px; font-size: 11px; }
       footer { padding: 8px 14px 12px; color: var(--muted); font-size: 11px; }
     </style>
   </head>
@@ -47,9 +62,29 @@
     <section>
       <h2>Rule set</h2>
       <div class="rs" id="rulesets"></div>
-      <label style="display:block;margin-top:8px" title="Rule X5: a candle's low/high within 2 points of the target counts as a touch. Works with every rule set."
-        ><input type="checkbox" id="tolerance" /> X5 near-miss target (±2 pts)</label
-      >
+      <div class="x5">
+        <label><input type="checkbox" id="tolerance" /> X5 near-miss target</label>
+        <span class="pts">± <input type="number" id="near-miss" min="0" max="25" step="0.5" inputmode="decimal"
+          aria-label="X5 near-miss distance in points" /> pts</span>
+        <button type="button" class="info" id="x5-info-toggle" aria-expanded="false" aria-controls="x5-info"
+          aria-label="About rule X5" title="About rule X5">i</button>
+      </div>
+      <div class="rulebook" id="x5-info" hidden>
+        <p><b>X5 · Near-miss target</b> <span class="tag" id="x5-state"></span></p>
+        <h3>Rule</h3>
+        <p>A candle's low (sell) or high (buy) within <b class="n">2</b> pts of the target counts as touching it.
+          The exit is at that low/high, never past the target.</p>
+        <h3>Why</h3>
+        <p>Price often turns a point or two before a round target; without X5 those trades end wrong (X2) or at end
+          of day (X3). On 2,809 backtest days the default 2 pts raised the win rate by 1.2-1.5 points in v1-v3.</p>
+        <h3>Where it is applied</h3>
+        <ul>
+          <li>Exit check on every closed candle while a trade is open, before the X2 stop.</li>
+          <li>Sell: low ≤ target + <span class="n">2</span>. Buy: high ≥ target − <span class="n">2</span>.</li>
+          <li>Every rule set (v1, v2, v3), R4 bets included. Entries are not affected.</li>
+          <li>On this chart: the drawn exits, the info panel and the order alerts.</li>
+        </ul>
+      </div>
     </section>
     <section>
       <h2>Show on chart</h2>

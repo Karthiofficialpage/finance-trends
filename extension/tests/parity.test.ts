@@ -21,15 +21,17 @@ const toBars = (rows: number[][]): Bar[] =>
 describe.each(files)("%s", (file) => {
   const fx: Fixture = JSON.parse(readFileSync(join(dir, file), "utf8"));
 
+  // X5 at the default 2 pts, switched off, and at 5 pts (fixture keys "v1", "v1/exact", "v1/near5")
   const cases = Object.keys(RULESETS).flatMap((rs) => [
-    [rs, true],
-    [rs, false],
-  ]) as [string, boolean][];
-  it.each(cases)("rule set %s (X5 near-miss %s) matches Python on every day", (rs, tolerance) => {
-    const key = tolerance ? rs : `${rs}/exact`;
+    [rs, "2", true, 2],
+    [rs, "off", false, 2],
+    [rs, "5", true, 5],
+  ]) as [string, string, boolean, number][];
+  it.each(cases)("rule set %s (X5 near-miss %s) matches Python on every day", (rs, _label, tolerance, nearMiss) => {
+    const key = !tolerance ? `${rs}/exact` : nearMiss === 2 ? rs : `${rs}/near${nearMiss}`;
     let compared = 0;
     for (const d of fx.days) {
-      const res = runDay(toBars(d.bars), RULESETS[rs], true, tolerance);
+      const res = runDay(toBars(d.bars), RULESETS[rs], true, tolerance, nearMiss);
       const got = res && {
         combo: res.combo,
         anchor: res.anchor,

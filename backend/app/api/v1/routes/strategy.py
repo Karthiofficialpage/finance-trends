@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from app.ml.strategy import DEFAULT_RULESET, RULESETS
+from app.ml.strategy import DEFAULT_RULESET, MAX_TARGET_TOLERANCE, RULESETS, TARGET_TOLERANCE
 from app.schemas.strategy import DayDetail, DaysIndex, MonthSummary, RuleBookOut
 from app.services.bar_store import BarStore
 from app.services.strategy_view import day_detail, month_summary, rulebook
@@ -32,7 +32,14 @@ def get_ruleset(
 Store = Annotated[BarStore, Depends(get_store)]
 RuleSetId = Annotated[str, Depends(get_ruleset)]
 Tolerance = Annotated[
-    bool, Query(description="Rule X5: a low/high within 2 pts of the target counts as a touch")
+    bool,
+    Query(description="Rule X5 on/off: a low/high within `near_miss` pts of the target counts as a touch"),
+]
+NearMiss = Annotated[
+    float,
+    Query(
+        ge=0, le=MAX_TARGET_TOLERANCE, description="Rule X5 distance in points (used when `tolerance` is on)"
+    ),
 ]
 
 
@@ -50,14 +57,26 @@ def list_days(store: Store) -> DaysIndex:
 
 
 @router.get("/days/{day}", response_model=DayDetail)
-def get_day(day: date, store: Store, ruleset: RuleSetId, tolerance: Tolerance = True) -> DayDetail:
+def get_day(
+    day: date,
+    store: Store,
+    ruleset: RuleSetId,
+    tolerance: Tolerance = True,
+    near_miss: NearMiss = TARGET_TOLERANCE,
+) -> DayDetail:
     if not store.has(day):
         raise HTTPException(status_code=404, detail=f"No trading data for {day}")
-    return day_detail(store, day, ruleset, tolerance)
+    return day_detail(store, day, ruleset, tolerance, near_miss)
 
 
 @router.get("/months/{month}", response_model=MonthSummary)
-def get_month(month: str, store: Store, ruleset: RuleSetId, tolerance: Tolerance = True) -> MonthSummary:
+def get_month(
+    month: str,
+    store: Store,
+    ruleset: RuleSetId,
+    tolerance: Tolerance = True,
+    near_miss: NearMiss = TARGET_TOLERANCE,
+) -> MonthSummary:
     if not MONTH_RE.match(month):
         raise HTTPException(status_code=422, detail="Month must look like 2026-11")
-    return month_summary(store, month, ruleset, tolerance)
+    return month_summary(store, month, ruleset, tolerance, near_miss)

@@ -14,7 +14,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDay, getDays, getMonth, getRuleBook } from "@/lib/api";
-import { strategyHref } from "@/lib/strategy-url";
+import { type NearMiss, nearMissLabel, parseNearMiss, strategyHref } from "@/lib/strategy-url";
 import { dayLabel, monthLabel, price, signed, tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DayDetail, DaySummary, MonthSummary, RuleBook, RuleSet } from "@/lib/types";
@@ -50,8 +50,8 @@ export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
 }
 
 async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchParams">) {
-  const { day, rules, x5 } = await searchParams;
-  const tolerance = x5 !== "off";
+  const { day, rules, x5, near } = await searchParams;
+  const nearMiss = parseNearMiss(x5, near);
   let index, book: RuleBook;
   try {
     [index, book] = await Promise.all([getDays(), getRuleBook()]);
@@ -83,8 +83,8 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
 
   // the same day and month under every rule set, for the comparison
   const [details, months] = await Promise.all([
-    Promise.all(book.rulesets.map((r) => getDay(current, r.id, tolerance, book.engine))),
-    Promise.all(book.rulesets.map((r) => getMonth(month, r.id, tolerance, book.engine))),
+    Promise.all(book.rulesets.map((r) => getDay(current, r.id, nearMiss, book.engine))),
+    Promise.all(book.rulesets.map((r) => getMonth(month, r.id, nearMiss, book.engine))),
   ]);
   const at = book.rulesets.findIndex((r) => r.id === ruleset);
   const detail = details[at];
@@ -94,14 +94,20 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
       <div className="flex flex-col gap-3">
         <DayPicker
           ruleset={ruleset}
-          tolerance={tolerance}
+          nearMiss={nearMiss}
           current={current}
           days={index.days}
           prev={detail.prev_date}
           next={detail.next_date}
           samples={pickSamples(index.days)}
         />
-        <RulesetSwitch day={current} current={ruleset} rulesets={book.rulesets} tolerance={tolerance} />
+        <RulesetSwitch
+          day={current}
+          current={ruleset}
+          rulesets={book.rulesets}
+          nearMiss={nearMiss}
+          x5Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "X5")}
+        />
       </div>
       {requested && requested !== current && (
         <Alert>
@@ -126,9 +132,9 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
         days={details.map((d) => d.summary)}
         months={months}
         dayDate={current}
-        tolerance={tolerance}
+        nearMiss={nearMiss}
       />
-      <MonthStrip month={months[at]} current={current} ruleset={ruleset} tolerance={tolerance} />
+      <MonthStrip month={months[at]} current={current} ruleset={ruleset} nearMiss={nearMiss} />
       <p className="text-xs text-muted-foreground">
         Data: 9 Jan 2015 → 15 May 2026 from the historical NIFTY 50 file, Nov 2026 from Yahoo Finance (^NSEI). Times in
         IST. Points are before brokerage and slippage. {index.count.toLocaleString("en-IN")} trading days available.
@@ -189,14 +195,14 @@ function Compare({
   days,
   months,
   dayDate,
-  tolerance,
+  nearMiss,
 }: {
   rulesets: RuleSet[];
   current: string;
   days: DaySummary[];
   months: MonthSummary[];
   dayDate: string;
-  tolerance: boolean;
+  nearMiss: NearMiss;
 }) {
   const winRate = (r: Row) => (r.right + r.wrong ? `${Math.round((100 * r.right) / (r.right + r.wrong))}%` : "—");
   const metrics: { label: string; cell: (r: Row) => React.ReactNode }[] = [
@@ -245,7 +251,7 @@ function Compare({
         <CardTitle>Rule sets on the same data</CardTitle>
         <CardDescription>
           {rulesets.map((r) => `${r.id}: ${r.description}`).join(" ")} X5 near-miss target is{" "}
-          {tolerance ? "on" : "off"} for all.
+          {nearMiss.on ? `on (±${nearMiss.pts} pts)` : "off"} for all.
         </CardDescription>
         <CardAction>
           <Button variant="outline" size="sm" asChild>
@@ -267,12 +273,12 @@ function MonthStrip({
   month,
   current,
   ruleset,
-  tolerance,
+  nearMiss,
 }: {
   month: MonthSummary;
   current: string;
   ruleset: string;
-  tolerance: boolean;
+  nearMiss: NearMiss;
 }) {
   const max = Math.max(1, ...month.days.map((d) => Math.abs(d.net_points)));
   return (
@@ -282,7 +288,7 @@ function MonthStrip({
           {monthLabel(month.month)}{" "}
           <span className="font-mono text-sm font-normal text-muted-foreground">
             · {ruleset}
-            {tolerance ? " + X5" : ""}
+            {nearMiss.on ? ` + ${nearMissLabel(nearMiss)}` : ""}
           </span>
         </CardTitle>
         <CardDescription className="tabular-nums">
@@ -294,7 +300,7 @@ function MonthStrip({
         {month.days.map((d) => (
           <Link
             key={d.date}
-            href={strategyHref(d.date, ruleset, tolerance)}
+            href={strategyHref(d.date, ruleset, nearMiss)}
             aria-current={d.date === current ? "page" : undefined}
             className="flex flex-col gap-1.5 rounded-lg border bg-background px-2.5 py-2 text-xs transition-colors hover:bg-muted aria-[current=page]:border-foreground/60 aria-[current=page]:bg-muted"
           >

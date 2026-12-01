@@ -54,9 +54,15 @@ def summarize(d: date, res: DayResult | None) -> DaySummary:
     )
 
 
-def day_detail(store: BarStore, d: date, ruleset: str = DEFAULT_RULESET, tolerance: bool = True) -> DayDetail:
+def day_detail(
+    store: BarStore,
+    d: date,
+    ruleset: str = DEFAULT_RULESET,
+    tolerance: bool = True,
+    near_miss: float = TARGET_TOLERANCE,
+) -> DayDetail:
     bars = store.bars(d)
-    res = store.result(d, ruleset, tolerance)
+    res = store.result(d, ruleset, tolerance, near_miss)
     prev_d, next_d = store.neighbours(d)
 
     levels: list[float] = []
@@ -122,7 +128,7 @@ def day_detail(store: BarStore, d: date, ruleset: str = DEFAULT_RULESET, toleran
             grid=GRID,
             trigger=TRIGGER,
             max_trigger_distance=RULESETS[ruleset].max_trigger_distance,
-            target_tolerance=TARGET_TOLERANCE if tolerance else 0.0,
+            target_tolerance=near_miss if tolerance else 0.0,
         ),
         levels=levels,
         bars=[
@@ -138,12 +144,21 @@ def day_detail(store: BarStore, d: date, ruleset: str = DEFAULT_RULESET, toleran
 
 
 def month_summary(
-    store: BarStore, month: str, ruleset: str = DEFAULT_RULESET, tolerance: bool = True
+    store: BarStore,
+    month: str,
+    ruleset: str = DEFAULT_RULESET,
+    tolerance: bool = True,
+    near_miss: float = TARGET_TOLERANCE,
 ) -> MonthSummary:
-    days = [summarize(d, store.result(d, ruleset, tolerance)) for d in store.days if f"{d:%Y-%m}" == month]
+    days = [
+        summarize(d, store.result(d, ruleset, tolerance, near_miss))
+        for d in store.days
+        if f"{d:%Y-%m}" == month
+    ]
     return MonthSummary(
         ruleset=ruleset,
         tolerance=tolerance,
+        target_tolerance=near_miss if tolerance else 0.0,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),
