@@ -1,5 +1,5 @@
 import { RULESETS } from "@trend/core/strategy";
-import { clampNearMiss, normalizeSettings, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
+import { clampNearMiss, clampWatch, normalizeSettings, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -49,12 +49,24 @@ function bindToggles() {
   nearMiss.addEventListener("change", () =>
     void save({ nearMiss: clampNearMiss(nearMiss.value) }).then(() => (renderX5(), refreshStatus())),
   );
-  const infoToggle = $<HTMLButtonElement>("#x5-info-toggle");
-  infoToggle.addEventListener("click", () => {
-    const open = infoToggle.getAttribute("aria-expanded") !== "true";
-    infoToggle.setAttribute("aria-expanded", String(open));
-    $("#x5-info").hidden = !open;
-  });
+  const watch = $<HTMLInputElement>("#watch");
+  const renderE4 = () => {
+    watch.value = String(settings.openingWatch);
+    document.querySelectorAll("#e4-info .m").forEach((el) => (el.textContent = String(settings.openingWatch)));
+    $("#e4-state").textContent = settings.openingWatch > 0 ? `On · ${settings.openingWatch} min` : "Off";
+  };
+  renderE4();
+  watch.addEventListener("change", () =>
+    void save({ openingWatch: clampWatch(watch.value) }).then(() => (renderE4(), refreshStatus())),
+  );
+  for (const id of ["x5", "e4"]) {
+    const infoToggle = $<HTMLButtonElement>(`#${id}-info-toggle`);
+    infoToggle.addEventListener("click", () => {
+      const open = infoToggle.getAttribute("aria-expanded") !== "true";
+      infoToggle.setAttribute("aria-expanded", String(open));
+      $(`#${id}-info`).hidden = !open;
+    });
+  }
 
   const panel = $<HTMLInputElement>("#panel");
   panel.checked = settings.panel;

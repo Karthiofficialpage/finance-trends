@@ -44,7 +44,7 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter)
   const bars = full.bars.slice(0, n);
   const done = n === full.bars.length;
   const core = bars.map(toCore);
-  const r = rs && n >= 2 ? runDay(core, rs, done, full.tolerance, full.rules.target_tolerance) : null;
+  const r = rs && n >= 2 ? runDay(core, rs, done, full.tolerance, full.rules.target_tolerance, full.rules.opening_watch) : null;
   const doji = n >= 2 && full.anchor === null;
 
   const trades: Trade[] = (r?.trades ?? []).map((t) => {

@@ -12,7 +12,16 @@ import pandas as pd
 from app.ml import rulebook as rulebook_module
 from app.ml import strategy as strategy_module
 from app.ml.rulebook import RULEBOOK
-from app.ml.strategy import DEFAULT_RULESET, GRID, RULESETS, TARGET_TOLERANCE, TRIGGER, DayResult, Outcome
+from app.ml.strategy import (
+    DEFAULT_RULESET,
+    GRID,
+    OPENING_WATCH,
+    RULESETS,
+    TARGET_TOLERANCE,
+    TRIGGER,
+    DayResult,
+    Outcome,
+)
 from app.schemas.strategy import (
     Bar,
     CategoryOut,
@@ -60,9 +69,10 @@ def day_detail(
     ruleset: str = DEFAULT_RULESET,
     tolerance: bool = True,
     near_miss: float = TARGET_TOLERANCE,
+    watch: int = OPENING_WATCH,
 ) -> DayDetail:
     bars = store.bars(d)
-    res = store.result(d, ruleset, tolerance, near_miss)
+    res = store.result(d, ruleset, tolerance, near_miss, watch)
     prev_d, next_d = store.neighbours(d)
 
     levels: list[float] = []
@@ -129,6 +139,7 @@ def day_detail(
             trigger=TRIGGER,
             max_trigger_distance=RULESETS[ruleset].max_trigger_distance,
             target_tolerance=near_miss if tolerance else 0.0,
+            opening_watch=watch,
         ),
         levels=levels,
         bars=[
@@ -149,9 +160,10 @@ def month_summary(
     ruleset: str = DEFAULT_RULESET,
     tolerance: bool = True,
     near_miss: float = TARGET_TOLERANCE,
+    watch: int = OPENING_WATCH,
 ) -> MonthSummary:
     days = [
-        summarize(d, store.result(d, ruleset, tolerance, near_miss))
+        summarize(d, store.result(d, ruleset, tolerance, near_miss, watch))
         for d in store.days
         if f"{d:%Y-%m}" == month
     ]
@@ -159,6 +171,7 @@ def month_summary(
         ruleset=ruleset,
         tolerance=tolerance,
         target_tolerance=near_miss if tolerance else 0.0,
+        opening_watch=watch,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),

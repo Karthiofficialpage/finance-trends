@@ -21,17 +21,18 @@ const toBars = (rows: number[][]): Bar[] =>
 describe.each(files)("%s", (file) => {
   const fx: Fixture = JSON.parse(readFileSync(join(dir, file), "utf8"));
 
-  // X5 at the default 2 pts, switched off, and at 5 pts (fixture keys "v1", "v1/exact", "v1/near5")
+  // X5 at the default 2 pts, switched off, and at 5 pts (fixture keys "v1", "v1/exact", "v1/near5"),
+  // and E4 opening watch of 30 min ("v1/watch30")
   const cases = Object.keys(RULESETS).flatMap((rs) => [
-    [rs, "2", true, 2],
-    [rs, "off", false, 2],
-    [rs, "5", true, 5],
-  ]) as [string, string, boolean, number][];
-  it.each(cases)("rule set %s (X5 near-miss %s) matches Python on every day", (rs, _label, tolerance, nearMiss) => {
-    const key = !tolerance ? `${rs}/exact` : nearMiss === 2 ? rs : `${rs}/near${nearMiss}`;
+    [rs, "X5 2", true, 2, 0, rs],
+    [rs, "X5 off", false, 2, 0, `${rs}/exact`],
+    [rs, "X5 5", true, 5, 0, `${rs}/near5`],
+    [rs, "E4 30 min", true, 2, 30, `${rs}/watch30`],
+  ]) as [string, string, boolean, number, number, string][];
+  it.each(cases)("rule set %s (%s) matches Python on every day", (rs, _label, tolerance, nearMiss, watch, key) => {
     let compared = 0;
     for (const d of fx.days) {
-      const res = runDay(toBars(d.bars), RULESETS[rs], true, tolerance, nearMiss);
+      const res = runDay(toBars(d.bars), RULESETS[rs], true, tolerance, nearMiss, watch);
       const got = res && {
         combo: res.combo,
         anchor: res.anchor,

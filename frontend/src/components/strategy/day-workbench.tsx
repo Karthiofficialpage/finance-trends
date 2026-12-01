@@ -37,6 +37,7 @@ const LAYERS: { key: keyof Layers; label: string }[] = [
 const RULE_LABEL: Record<string, string> = {
   E2: "Over the 20-pt window",
   E3: "Trade already open",
+  E4: "Opening watch",
   R3: "Waiting for 3rd occurrence",
 };
 
@@ -66,10 +67,10 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
   const layerList = detail.zones.length > 0 ? LAYERS : LAYERS.filter((l) => l.key !== "sr");
   const [focus, setFocus] = useState<Focus>(null);
   const [skipFilter, setSkipFilter] = useState(defaultFilter);
-  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${replay.on}`);
+  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${replay.on}`);
 
   // reset per-day state when the day or rule set changes (state adjusted during render, no effect)
-  const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${replay.on}`;
+  const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${replay.on}`;
   if (key !== dayKey) {
     setDayKey(key);
     setSelected(null);
@@ -184,6 +185,12 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
                   {sel.side === "down" ? "above" : "below"} {price(sel.level)}), entered at{" "}
                   {hhmm(sel.entry_time)} @ {price(sel.entry_price)} · aiming for{" "}
                 </>
+              ) : sel.rule === "B3" ? (
+                <>
+                  3rd near-touch of the {sel.side === "up" ? "support" : "resistance"} at {price(sel.level)} (wrong if a
+                  close goes {sel.side === "up" ? "below" : "above"} it), entered at {hhmm(sel.entry_time)} @{" "}
+                  {price(sel.entry_price)} · aiming for{" "}
+                </>
               ) : (
                 <>
                   {sel.side === "up" ? "green" : "red"} candle closed {sel.trigger_distance.toFixed(2)} pts{" "}
@@ -263,7 +270,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
                       >
                         <TableCell className="pl-6">{i + 1}</TableCell>
                         <TableCell>
-                          <Badge variant={t.rule === "R4" ? "secondary" : "outline"} asChild>
+                          <Badge variant={t.rule === "E1" ? "outline" : "secondary"} asChild>
                             <Link href={`/rules#${t.rule}`} onClick={(e) => e.stopPropagation()}>
                               {t.rule}
                             </Link>

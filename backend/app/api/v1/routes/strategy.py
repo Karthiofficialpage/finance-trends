@@ -4,7 +4,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from app.ml.strategy import DEFAULT_RULESET, MAX_TARGET_TOLERANCE, RULESETS, TARGET_TOLERANCE
+from app.ml.strategy import (
+    DEFAULT_RULESET,
+    MAX_OPENING_WATCH,
+    MAX_TARGET_TOLERANCE,
+    OPENING_WATCH,
+    RULESETS,
+    TARGET_TOLERANCE,
+)
 from app.schemas.strategy import DayDetail, DaysIndex, MonthSummary, RuleBookOut
 from app.services.bar_store import BarStore
 from app.services.strategy_view import day_detail, month_summary, rulebook
@@ -42,6 +49,13 @@ NearMiss = Annotated[
     ),
 ]
 
+Watch = Annotated[
+    int,
+    Query(
+        ge=0, le=MAX_OPENING_WATCH, description="Rule E4: minutes after the open with no entries (0 = off)"
+    ),
+]
+
 
 @router.get("/rules", response_model=RuleBookOut)
 def get_rules() -> RuleBookOut:
@@ -63,10 +77,11 @@ def get_day(
     ruleset: RuleSetId,
     tolerance: Tolerance = True,
     near_miss: NearMiss = TARGET_TOLERANCE,
+    watch: Watch = OPENING_WATCH,
 ) -> DayDetail:
     if not store.has(day):
         raise HTTPException(status_code=404, detail=f"No trading data for {day}")
-    return day_detail(store, day, ruleset, tolerance, near_miss)
+    return day_detail(store, day, ruleset, tolerance, near_miss, watch)
 
 
 @router.get("/months/{month}", response_model=MonthSummary)
@@ -76,7 +91,8 @@ def get_month(
     ruleset: RuleSetId,
     tolerance: Tolerance = True,
     near_miss: NearMiss = TARGET_TOLERANCE,
+    watch: Watch = OPENING_WATCH,
 ) -> MonthSummary:
     if not MONTH_RE.match(month):
         raise HTTPException(status_code=422, detail="Month must look like 2026-11")
-    return month_summary(store, month, ruleset, tolerance, near_miss)
+    return month_summary(store, month, ruleset, tolerance, near_miss, watch)

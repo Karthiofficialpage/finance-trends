@@ -6,7 +6,16 @@ add/modify it here, implement it there, and add a new RuleSet so old and new can
 
 from dataclasses import dataclass
 
-from app.ml.strategy import GRID, MAX_TARGET_TOLERANCE, RULESETS, TARGET_TOLERANCE, TRIGGER
+from app.ml.bands import NEAR
+from app.ml.strategy import (
+    GRID,
+    MAX_OPENING_WATCH,
+    MAX_TARGET_TOLERANCE,
+    OPENING_WATCH,
+    RULESETS,
+    TARGET_TOLERANCE,
+    TRIGGER,
+)
 from app.ml.zones import MAX_PIERCE, REJECTION
 
 
@@ -98,6 +107,18 @@ RULEBOOK: tuple[Category, ...] = (
                 "While a trade is open, new signals are skipped.",
                 "2026-11-28",
             ),
+            Rule(
+                "E4",
+                "Opening watch",
+                f"No entries in the first {OPENING_WATCH} minutes of the session, counted from the 09:15 candle "
+                f"(adjustable from 0 to {MAX_OPENING_WATCH} minutes). We only watch the open to see that price "
+                "respects the grid. Signals, 3rd-occurrence and 3rd near-touch bets in that time are skipped; "
+                "zones and bands still count what happens, so a pattern seen during the watch can trade after it.",
+                "2026-11-30",
+                note="Optional and on by default. Works with every rule set: set the minutes (0 switches it off) "
+                "next to the rule-set picker in the replay page or in the extension popup.",
+                optional=True,
+            ),
         ),
     ),
     Category(
@@ -139,6 +160,40 @@ RULEBOOK: tuple[Category, ...] = (
         ),
     ),
     Category(
+        "bands",
+        "3rd near-touch in the band",
+        f"Price stuck between two {GRID:g}-pt levels keeps nearing one of them without touching it (rule set v4).",
+        (
+            Rule(
+                "B1",
+                "Inside the band",
+                f"Price stays strictly between two neighbouring levels {GRID:g} pts apart: no wick reaches either one. "
+                "A candle whose high or low reaches a level resets the count, and it starts again from zero in the "
+                "band price is in next.",
+                "2026-11-30",
+            ),
+            Rule(
+                "B2",
+                "Near-touch",
+                f"A low within {NEAR:g} pts above the lower level (support) or a high within {NEAR:g} pts below the "
+                f"upper level (resistance) is a near-touch. Back-to-back candles in that {NEAR:g}-pt strip count once: "
+                f"price must pull back more than {NEAR:g} pts from the level before the next one counts. "
+                "The first candle in a band never counts.",
+                "2026-11-30",
+            ),
+            Rule(
+                "B3",
+                "3rd near-touch: order",
+                "On the 3rd near-touch of the same level, enter at that candle's close: BUY at support, target the "
+                "upper level, wrong if a candle closes below the lower level; SELL at resistance, target the lower "
+                "level, wrong if a candle closes above the upper level. Then the count starts over.",
+                "2026-11-30",
+                note="Example, 30 Nov 2026: band 25,830.30-25,880.30, lows at 11:10, 11:45 and 11:56 came within 10 pts "
+                "of 25,830.30 without touching it; price then reached 25,880.30 at 12:08.",
+            ),
+        ),
+    ),
+    Category(
         "exit",
         "Exit",
         "How a prediction is marked right or wrong.",
@@ -147,13 +202,13 @@ RULEBOOK: tuple[Category, ...] = (
                 "X1",
                 "Target = right",
                 f"Right when a candle's low (sell) or high (buy) touches the next level {GRID:g} points from the broken level "
-                f"(R4 bets: {GRID:g} points from entry). The close does not matter.",
+                f"(R4 bets: {GRID:g} points from entry; B3 bets: the band's other level). The close does not matter.",
                 "2026-11-30",
             ),
             Rule(
                 "X2",
                 "Close back across = wrong",
-                "Wrong when a candle closes back across the broken level before the target is reached (R4 bets: closes beyond the zone's highest high / lowest low).",
+                "Wrong when a candle closes back across the broken level before the target is reached (R4 bets: closes beyond the zone's highest high / lowest low; B3 bets: closes back beyond the near-touched level).",
                 "2026-11-28",
             ),
             Rule(

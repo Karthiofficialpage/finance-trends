@@ -26,7 +26,7 @@ class TradeOut(BaseModel):
     outcome: Outcome
     points: float
     minutes: int
-    rule: str  # E1 grid entry, R4 third-occurrence bet
+    rule: str  # E1 grid entry, R4 third-occurrence bet, B3 3rd near-touch in the band
 
 
 class SkipOut(BaseModel):
@@ -73,6 +73,7 @@ class StrategyRules(BaseModel):
     trigger: float
     max_trigger_distance: float | None
     target_tolerance: float  # X5 near-miss distance in points: 0 when switched off
+    opening_watch: int = 0  # E4: minutes after the open with no entries, 0 = off
 
 
 class RuleSetOut(BaseModel):
@@ -112,6 +113,7 @@ class MonthSummary(BaseModel):
     ruleset: str
     tolerance: bool
     target_tolerance: float  # X5 near-miss distance in points: 0 when switched off
+    opening_watch: int = 0  # E4: minutes after the open with no entries, 0 = off
     month: str
     days: list[DaySummary]
     trades: int
