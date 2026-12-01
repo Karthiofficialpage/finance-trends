@@ -1,5 +1,5 @@
 import { RULESETS } from "@trend/core/strategy";
-import { normalizeSettings, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
+import { clampNearMiss, normalizeSettings, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -34,7 +34,27 @@ function bindToggles() {
 
   const tolerance = $<HTMLInputElement>("#tolerance");
   tolerance.checked = settings.targetTolerance;
-  tolerance.addEventListener("change", () => void save({ targetTolerance: tolerance.checked }).then(refreshStatus));
+  const nearMiss = $<HTMLInputElement>("#near-miss");
+  const renderX5 = () => {
+    nearMiss.value = String(settings.nearMiss);
+    nearMiss.disabled = !settings.targetTolerance;
+    document.querySelectorAll("#x5-info .n").forEach((el) => (el.textContent = String(settings.nearMiss)));
+    $("#x5-state").textContent = settings.targetTolerance ? `On · ±${settings.nearMiss} pts` : "Off · exact touch";
+  };
+  renderX5();
+  tolerance.addEventListener("change", () =>
+    void save({ targetTolerance: tolerance.checked }).then(() => (renderX5(), refreshStatus())),
+  );
+  // applied on change (Enter / blur), not on every keystroke
+  nearMiss.addEventListener("change", () =>
+    void save({ nearMiss: clampNearMiss(nearMiss.value) }).then(() => (renderX5(), refreshStatus())),
+  );
+  const infoToggle = $<HTMLButtonElement>("#x5-info-toggle");
+  infoToggle.addEventListener("click", () => {
+    const open = infoToggle.getAttribute("aria-expanded") !== "true";
+    infoToggle.setAttribute("aria-expanded", String(open));
+    $("#x5-info").hidden = !open;
+  });
 
   const panel = $<HTMLInputElement>("#panel");
   panel.checked = settings.panel;

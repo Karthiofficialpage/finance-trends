@@ -11,8 +11,10 @@ import { GRID, TRIGGER, type Zone, ZoneTracker } from "./zones";
 
 export { GRID, TRIGGER };
 
-/** X5 (optional, on by default): a wick this close to the target counts as a touch. */
+/** X5 (optional, on by default): a wick this close to the target counts as a touch (default distance). */
 export const TARGET_TOLERANCE = 2;
+/** X5: the largest near-miss distance the API and UIs accept. */
+export const MAX_TARGET_TOLERANCE = 25;
 
 const BASE_RULES = ["S1", "S2", "S3", "L1", "E1", "E3", "X1", "X2", "X3", "X4"] as const;
 const ZONE_RULES = ["R1", "R2", "R3", "R4", "R5"] as const;
@@ -112,9 +114,10 @@ export function runDay(
   ruleset: RuleSet = RULESETS[DEFAULT_RULESET],
   final = true,
   tolerance = true, // X5 near-miss target, works with every rule set
+  nearMiss = TARGET_TOLERANCE, // X5 distance in points
 ): DayResult | null {
   const rs = ruleset;
-  const tol = tolerance ? TARGET_TOLERANCE : 0;
+  const tol = tolerance ? nearMiss : 0;
   // Live, the start line and levels are known once the 2 opening candles close (09:17);
   // signals start from the 3rd candle. A finished day needs 3 candles, as in the Python.
   if (bars.length < (final ? 3 : 2)) return null;

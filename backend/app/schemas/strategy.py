@@ -72,7 +72,7 @@ class StrategyRules(BaseModel):
     grid: float
     trigger: float
     max_trigger_distance: float | None
-    target_tolerance: float  # X5: 0 when switched off
+    target_tolerance: float  # X5 near-miss distance in points: 0 when switched off
 
 
 class RuleSetOut(BaseModel):
@@ -111,6 +111,7 @@ class DaysIndex(BaseModel):
 class MonthSummary(BaseModel):
     ruleset: str
     tolerance: bool
+    target_tolerance: float  # X5 near-miss distance in points: 0 when switched off
     month: str
     days: list[DaySummary]
     trades: int

@@ -18,8 +18,8 @@ X1  Right: a candle's low (DOWN) / high (UP) touches the target (next level 50 p
 X2  Wrong: a candle closes back across the broken level (for R4 bets, beyond the zone's extreme).
 X3  End of day: still open at the last candle, closed there.
 X4  If one candle both touches the target and closes back across, it counts as Right.
-X5  (optional, on by default, any rule set) A low/high within 2 pts of the target counts as a touch;
-    the exit is then at that low/high.
+X5  (optional, on by default, any rule set) A low/high within `near_miss` pts (2 by default) of the
+    target counts as a touch; the exit is then at that low/high.
 """
 
 from dataclasses import dataclass, field
@@ -32,7 +32,8 @@ from app.ml.zones import Zone, ZoneEnd, ZoneKind, ZoneTracker
 
 GRID = 50.0
 TRIGGER = 15.0
-TARGET_TOLERANCE = 2.0  # X5: a wick this close to the target counts as a touch
+TARGET_TOLERANCE = 2.0  # X5 default: a wick this close to the target counts as a touch
+MAX_TARGET_TOLERANCE = 25.0  # X5: the largest near-miss distance the API and UIs accept
 
 
 class Color(StrEnum):
@@ -211,13 +212,19 @@ class _Open:
     rule: str
 
 
-def run_day(bars: pd.DataFrame, ruleset: RuleSet | None = None, tolerance: bool = True) -> DayResult | None:
+def run_day(
+    bars: pd.DataFrame,
+    ruleset: RuleSet | None = None,
+    tolerance: bool = True,
+    near_miss: float = TARGET_TOLERANCE,
+) -> DayResult | None:
     """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted).
 
-    `tolerance` switches the optional X5 near-miss rule (on by default, works with every rule set).
+    `tolerance` switches the optional X5 near-miss rule (on by default, works with every rule set);
+    `near_miss` is its distance in points.
     """
     rs = ruleset or RULESETS[DEFAULT_RULESET]
-    tol = TARGET_TOLERANCE if tolerance else 0.0
+    tol = float(near_miss) if tolerance else 0.0
     if len(bars) < 3:
         return None
     opening = opening_anchor(bars.iloc[0], bars.iloc[1])
@@ -368,11 +375,16 @@ def run_day(bars: pd.DataFrame, ruleset: RuleSet | None = None, tolerance: bool 
     return DayResult(times[0].normalize(), rs.id, combo, anchor, src, trades, skipped, zones)
 
 
-def run(bars: pd.DataFrame, ruleset: RuleSet | None = None, tolerance: bool = True) -> list[DayResult]:
+def run(
+    bars: pd.DataFrame,
+    ruleset: RuleSet | None = None,
+    tolerance: bool = True,
+    near_miss: float = TARGET_TOLERANCE,
+) -> list[DayResult]:
     """Run every session in a multi-day 1-minute OHLC frame."""
     results = []
     for _, day in bars.groupby(pd.DatetimeIndex(bars.index).normalize()):
-        res = run_day(day, ruleset, tolerance)
+        res = run_day(day, ruleset, tolerance, near_miss)
         if res is not None:
             results.append(res)
     return results

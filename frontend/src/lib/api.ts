@@ -4,6 +4,7 @@ import { cacheLife } from "next/cache";
 
 import { env } from "./env";
 import { createLogger, isNextControlFlow } from "./logger";
+import type { NearMiss } from "./strategy-url";
 import type { DayDetail, DaysIndex, MonthSummary, RuleBook } from "./types";
 
 export type Health = {
@@ -61,19 +62,22 @@ export async function getDays(): Promise<DaysIndex> {
  * Past sessions never change for a given engine version, so results are cached for long.
  * `engine` (from the rule book) is part of the cache key: changing the strategy code invalidates them.
  */
-export async function getDay(day: string, ruleset: string, tolerance: boolean, engine: string): Promise<DayDetail> {
+/** X5 query params. The distance is left out when X5 is off so every "off" request shares one cache entry. */
+const x5Query = (n: NearMiss) => (n.on ? `tolerance=true&near_miss=${n.pts}` : "tolerance=false");
+
+export async function getDay(day: string, ruleset: string, nearMiss: NearMiss, engine: string): Promise<DayDetail> {
   "use cache";
   cacheLife("hours");
   return get<DayDetail>(
-    `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&tolerance=${tolerance}&v=${engine}`,
+    `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(nearMiss)}&v=${engine}`,
   );
 }
 
-export async function getMonth(month: string, ruleset: string, tolerance: boolean, engine: string): Promise<MonthSummary> {
+export async function getMonth(month: string, ruleset: string, nearMiss: NearMiss, engine: string): Promise<MonthSummary> {
   "use cache";
   cacheLife("hours");
   return get<MonthSummary>(
-    `/strategy/months/${month}?ruleset=${encodeURIComponent(ruleset)}&tolerance=${tolerance}&v=${engine}`,
+    `/strategy/months/${month}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(nearMiss)}&v=${engine}`,
   );
 }
 

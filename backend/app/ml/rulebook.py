@@ -6,7 +6,7 @@ add/modify it here, implement it there, and add a new RuleSet so old and new can
 
 from dataclasses import dataclass
 
-from app.ml.strategy import GRID, RULESETS, TARGET_TOLERANCE, TRIGGER
+from app.ml.strategy import GRID, MAX_TARGET_TOLERANCE, RULESETS, TARGET_TOLERANCE, TRIGGER
 from app.ml.zones import MAX_PIERCE, REJECTION
 
 
@@ -171,10 +171,12 @@ RULEBOOK: tuple[Category, ...] = (
             Rule(
                 "X5",
                 "Near-miss target",
-                f"A candle's low (sell) or high (buy) within {TARGET_TOLERANCE:g} points of the target counts as a touch. "
+                f"A candle's low (sell) or high (buy) within {TARGET_TOLERANCE:g} points of the target counts as a touch "
+                f"(adjustable from 0 to {MAX_TARGET_TOLERANCE:g} points). "
                 "The exit is then at that low/high, the best price actually traded.",
                 "2026-11-30",
-                note="Optional and on by default. Works with every rule set; switch it off to require an exact touch.",
+                note="Optional and on by default. Works with every rule set: set the distance or switch it off (exact touch only) "
+                "next to the rule-set picker in the replay page or in the extension popup.",
                 optional=True,
             ),
         ),

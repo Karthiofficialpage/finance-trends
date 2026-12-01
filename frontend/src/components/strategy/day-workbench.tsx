@@ -66,10 +66,10 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
   const layerList = detail.zones.length > 0 ? LAYERS : LAYERS.filter((l) => l.key !== "sr");
   const [focus, setFocus] = useState<Focus>(null);
   const [skipFilter, setSkipFilter] = useState(defaultFilter);
-  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}/${detail.tolerance}/${replay.on}`);
+  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${replay.on}`);
 
   // reset per-day state when the day or rule set changes (state adjusted during render, no effect)
-  const key = `${detail.summary.date}/${detail.ruleset}/${detail.tolerance}/${replay.on}`;
+  const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${replay.on}`;
   if (key !== dayKey) {
     setDayKey(key);
     setSelected(null);
