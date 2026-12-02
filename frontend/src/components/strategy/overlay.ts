@@ -6,6 +6,7 @@ import type {
   Time,
 } from "lightweight-charts";
 import type { OpenTrade } from "@/lib/replay";
+import type { Gap } from "@/lib/trend-core/fvg";
 import type { Skip, Trade, Zone } from "@/lib/types";
 
 type CanvasRenderingTarget2D = Parameters<IPrimitivePaneRenderer["draw"]>[0];
@@ -24,7 +25,7 @@ export type Palette = {
   eod: string;
 };
 
-export type Layers = { zones: boolean; paths: boolean; labels: boolean; skips: boolean; sr: boolean };
+export type Layers = { zones: boolean; paths: boolean; labels: boolean; skips: boolean; sr: boolean; fvg: boolean };
 
 export type OverlayState = {
   anchor: number | null;
@@ -34,6 +35,8 @@ export type OverlayState = {
   trades: Trade[];
   skips: Skip[];
   zones: Zone[];
+  /** E5: fair value gaps of the day (drawn when layers.fvg is on) */
+  gaps: Gap[];
   selectedSkip: number | null;
   /** replay: a trade still running at the last closed candle */
   open?: OpenTrade | null;
@@ -45,6 +48,9 @@ export type OverlayState = {
 
 const FONT = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
 const SMALL = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+
+/** Longest box, in candles, for a fair value gap no entry used. */
+const GAP_SPAN = 12;
 
 const fmt = (n: number) =>
   n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -101,7 +107,8 @@ function pill(
 
 /**
  * Draws the strategy on top of the candles:
- *  - background: ±15 trigger zones around every 50-pt level, the level lines, the opening-candle band
+ *  - background: ±15 trigger zones around every 50-pt level, the level lines, the opening-candle band,
+ *    fair value gap boxes (E5)
  *  - foreground: per trade, the measured move past the level, the entry dot, and the path to the exit
  */
 export class StrategyOverlay implements ISeriesPrimitive<Time> {
@@ -142,9 +149,11 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
   }
 
   private drawBack(target: CanvasRenderingTarget2D) {
-    const { levels, trigger, anchor, anchorSource, openTimes, layers, colors: c } = this.s;
+    const { levels, trigger, anchor, anchorSource, openTimes, layers, gaps, colors: c } = this.s;
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const W = mediaSize.width;
+
+      if (layers.fvg) this.drawGaps(ctx, gaps, W);
 
       if (openTimes) {
         const [a, b] = openTimes.map((t) => this.x(t));
@@ -206,6 +215,50 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         }
       }
     });
+  }
+
+  /**
+   * E5: a box per gap from its 1st candle. The gap an E5 entry used runs to the candle that fills it
+   * (or the day's last candle); the others are at most GAP_SPAN candles long.
+   */
+  private drawGaps(ctx: CanvasRenderingContext2D, gaps: Gap[], W: number) {
+    const { colors: c, layers } = this.s;
+    const step = this.barSpacing();
+    for (const g of gaps) {
+      const x0 = this.x(g.start);
+      // the gap an E5 entry used runs until it is filled; the others stay short to keep the chart readable
+      const x1 = this.x(g.used ? g.end : Math.min(g.end, g.start + GAP_SPAN * 60));
+      const yT = this.y(g.top);
+      const yB = this.y(g.bottom);
+      if (x0 === null || x1 === null || yT === null || yB === null) continue;
+      const l = x0 - step / 2;
+      const r = Math.min(W, x1 + step / 2);
+      const col = g.side === "up" ? c.up : c.down;
+      ctx.fillStyle = col;
+      ctx.globalAlpha = g.used ? 0.3 : g.filled ? 0.07 : 0.14;
+      ctx.fillRect(l, yT, r - l, yB - yT);
+      ctx.globalAlpha = g.used ? 1 : 0.45;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = g.used ? 1.5 : 1;
+      ctx.setLineDash(g.used ? [] : [3, 3]);
+      ctx.strokeRect(Math.round(l) + 0.5, Math.round(yT) + 0.5, Math.round(r - l), Math.round(yB - yT));
+      ctx.setLineDash([]);
+      if (layers.labels && (g.used || r - l > 40)) {
+        ctx.globalAlpha = g.used ? 1 : 0.7;
+        ctx.font = g.used ? `600 ${SMALL}` : SMALL;
+        ctx.fillStyle = col;
+        ctx.textAlign = "left";
+        ctx.textBaseline = g.side === "up" ? "top" : "bottom";
+        const text = `FVG ${g.side === "up" ? "▲" : "▼"}${g.used ? " E5" : ""}`;
+        ctx.fillText(text, l + 3, g.side === "up" ? yB + 2 : yT - 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** Width of one candle in pixels (for box edges). */
+  private barSpacing() {
+    return this.p?.chart.timeScale().options().barSpacing ?? 6;
   }
 
   private drawFront(target: CanvasRenderingTarget2D) {

@@ -30,6 +30,7 @@ const LAYERS: { key: keyof Layers; label: string }[] = [
   { key: "zones", label: "±15 zones" },
   { key: "paths", label: "Trade paths" },
   { key: "sr", label: "Res / sup zones" },
+  { key: "fvg", label: "Fair value gaps" },
   { key: "skips", label: "Skipped" },
   { key: "labels", label: "Labels" },
 ];
@@ -64,7 +65,20 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
 
   const [selected, setSelected] = useState<number | null>(null);
   const [selectedSkip, setSelectedSkip] = useState<number | null>(null);
-  const [layers, setLayers] = useState<Layers>({ zones: true, paths: true, labels: true, skips: true, sr: true });
+  const [layers, setLayers] = useState<Layers>({
+    zones: true,
+    paths: true,
+    labels: true,
+    skips: true,
+    sr: true,
+    fvg: detail.rules.fair_value_gap, // E5 on: show the gaps it uses; the toggle works either way
+  });
+  // switching E5 on or off follows with the gap boxes (state adjusted during render, no effect)
+  const [fvgRule, setFvgRule] = useState(detail.rules.fair_value_gap);
+  if (fvgRule !== detail.rules.fair_value_gap) {
+    setFvgRule(detail.rules.fair_value_gap);
+    setLayers((cur) => ({ ...cur, fvg: detail.rules.fair_value_gap }));
+  }
   const layerList = detail.zones.length > 0 ? LAYERS : LAYERS.filter((l) => l.key !== "sr");
   const [focus, setFocus] = useState<Focus>(null);
   const [skipFilter, setSkipFilter] = useState(defaultFilter);
@@ -130,6 +144,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
                   labels: v.includes("labels"),
                   skips: v.includes("skips"),
                   sr: layerList.some((l) => l.key === "sr") ? v.includes("sr") : cur.sr,
+                  fvg: v.includes("fvg"),
                 }))
               }
               aria-label="Chart layers"
@@ -404,6 +419,10 @@ function Legend() {
       </span>
       <span className={item}>
         <i className="inline-block h-2.5 w-5 border border-up bg-up/10" /> Support zone
+      </span>
+      <span className={item} title="Fair value gap: dashed = not used, solid = the gap that let an E5 entry through">
+        <i className="inline-block h-2.5 w-5 border border-dashed border-up/60 bg-up/15" />
+        <i className="-ml-1 inline-block h-2.5 w-5 border border-dashed border-down/60 bg-down/15" /> Fair value gap
       </span>
       <span className={item}>
         <i className="inline-flex size-3 items-center justify-center rounded-full border-[1.5px] border-muted-foreground text-[8px] leading-none">

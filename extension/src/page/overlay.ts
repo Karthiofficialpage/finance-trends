@@ -3,6 +3,7 @@
  * or saved layout; it only paints. Same visual language as the web app's overlay
  * (frontend/src/components/strategy/overlay.ts).
  */
+import type { Gap } from "@trend/core/fvg";
 import { GRID, TRIGGER } from "@trend/core/strategy";
 import { triggerDistance, type Bar, type DayResult, type OpenTrade } from "@trend/core/types";
 import type { Layers } from "../shared";
@@ -52,8 +53,12 @@ export type Scene = {
   bars: Bar[]; // the session's closed candles
   index: Map<number, number>; // bar time -> chart bar index
   levels: number[];
+  gaps: Gap[]; // E5 fair value gaps (drawn when layers.fvg is on)
   layers: Layers;
 };
+
+/** Longest box, in candles, for a fair value gap no entry used (same as the web app). */
+const GAP_SPAN = 12;
 
 const FONT = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, sans-serif";
 const SMALL = "10px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, sans-serif";
@@ -232,6 +237,38 @@ export class Overlay {
     }
 
     const placed: Rect[] = [];
+
+    if (s.layers.fvg) {
+      // E5: the gap an entry used runs until it is filled (solid); the others are short and dashed
+      for (const g of s.gaps) {
+        const x1 = X(g.start);
+        const x2 = X(g.used ? g.end : Math.min(g.end, g.start + GAP_SPAN * 60)) ?? X(s.bars[s.bars.length - 1].time);
+        const yt = Y(g.top);
+        const yb = Y(g.bottom);
+        if (x1 === null || x2 === null || yt === null || yb === null) continue;
+        const col = g.side === "up" ? c.up : c.down;
+        const l = x1 - half;
+        const w = x2 - x1 + 2 * half;
+        ctx.fillStyle = col;
+        ctx.globalAlpha = g.used ? 0.3 : g.filled ? 0.07 : 0.14;
+        ctx.fillRect(l, yt, w, yb - yt);
+        ctx.globalAlpha = g.used ? 1 : 0.45;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = g.used ? 1.5 : 1;
+        ctx.setLineDash(g.used ? [] : [3, 3]);
+        ctx.strokeRect(Math.round(l) + 0.5, Math.round(yt) + 0.5, Math.round(w), Math.round(yb - yt));
+        ctx.setLineDash([]);
+        if (s.layers.labels && (g.used || w > 40)) {
+          ctx.globalAlpha = g.used ? 1 : 0.7;
+          ctx.font = g.used ? `600 ${SMALL}` : SMALL;
+          ctx.fillStyle = col;
+          ctx.textAlign = "left";
+          ctx.textBaseline = g.side === "up" ? "top" : "bottom";
+          ctx.fillText(`FVG ${g.side === "up" ? "▲" : "▼"}${g.used ? " E5" : ""}`, l + 3, g.side === "up" ? yb + 2 : yt - 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
 
     if (s.layers.zones) {
       for (const z of r.zones) {

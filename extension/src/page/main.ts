@@ -5,6 +5,7 @@
  * Settings arrive from the bridge content script; notifications go out through it.
  */
 import { AlertTracker, collectAlerts, type Alert } from "@trend/core/alerts";
+import { fairValueGaps } from "@trend/core/fvg";
 import { istClock, istDate, pickSession } from "@trend/core/session";
 import { levelsFor, openingAnchor, RULESETS, runDay } from "@trend/core/strategy";
 import { points, type DayResult } from "@trend/core/types";
@@ -200,6 +201,17 @@ function start() {
         bars: s.bars,
         index: read.index,
         levels: result ? levelsFor(s.bars, result.anchor) : [],
+        gaps:
+          result && settings.layers.fvg
+            ? fairValueGaps(
+                s.bars,
+                settings.fairValueGap
+                  ? [...result.trades, ...(result.open ? [result.open] : [])]
+                      .filter((t) => t.rule === "E1")
+                      .map((t) => ({ time: t.entryTime, side: t.side }))
+                  : [],
+              )
+            : [],
         layers: settings.layers,
       };
       version++;

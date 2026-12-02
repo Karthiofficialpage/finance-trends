@@ -323,6 +323,10 @@ function E5Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
         <Section title="Where it is applied">
           <ul className="flex list-disc flex-col gap-1 pl-4">
             <li>Grid entries (E1) only. R4 bets and exits are not affected.</li>
+            <li>
+              On the chart, the Fair value gaps layer shades every gap (green up, red down). A solid box marked E5 is the
+              gap that let a trade in; it runs until price fills it.
+            </li>
             <li>Every rule set (v1-v3). Off by default.</li>
             <li>
               On this page: the chart, replay, alerts, the rule-set comparison and the month strip. The extension has
