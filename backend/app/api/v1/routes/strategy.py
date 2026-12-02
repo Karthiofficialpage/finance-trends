@@ -56,6 +56,11 @@ Watch = Annotated[
     ),
 ]
 
+Fvg = Annotated[
+    bool,
+    Query(description="Rule E5 on/off: a grid entry needs a fair value gap in its direction"),
+]
+
 
 @router.get("/rules", response_model=RuleBookOut)
 def get_rules() -> RuleBookOut:
@@ -78,10 +83,11 @@ def get_day(
     tolerance: Tolerance = True,
     near_miss: NearMiss = TARGET_TOLERANCE,
     watch: Watch = OPENING_WATCH,
+    fvg: Fvg = False,
 ) -> DayDetail:
     if not store.has(day):
         raise HTTPException(status_code=404, detail=f"No trading data for {day}")
-    return day_detail(store, day, ruleset, tolerance, near_miss, watch)
+    return day_detail(store, day, ruleset, tolerance, near_miss, watch, fvg)
 
 
 @router.get("/months/{month}", response_model=MonthSummary)
@@ -92,7 +98,8 @@ def get_month(
     tolerance: Tolerance = True,
     near_miss: NearMiss = TARGET_TOLERANCE,
     watch: Watch = OPENING_WATCH,
+    fvg: Fvg = False,
 ) -> MonthSummary:
     if not MONTH_RE.match(month):
         raise HTTPException(status_code=422, detail="Month must look like 2026-11")
-    return month_summary(store, month, ruleset, tolerance, near_miss, watch)
+    return month_summary(store, month, ruleset, tolerance, near_miss, watch, fvg)

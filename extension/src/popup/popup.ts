@@ -59,7 +59,16 @@ function bindToggles() {
   watch.addEventListener("change", () =>
     void save({ openingWatch: clampWatch(watch.value) }).then(() => (renderE4(), refreshStatus())),
   );
-  for (const id of ["x5", "e4"]) {
+  const fvg = $<HTMLInputElement>("#fvg");
+  const renderE5 = () => {
+    fvg.checked = settings.fairValueGap;
+    $("#e5-state").textContent = settings.fairValueGap ? "On" : "Off";
+  };
+  renderE5();
+  fvg.addEventListener("change", () =>
+    void save({ fairValueGap: fvg.checked }).then(() => (renderE5(), refreshStatus())),
+  );
+  for (const id of ["x5", "e4", "e5"]) {
     const infoToggle = $<HTMLButtonElement>(`#${id}-info-toggle`);
     infoToggle.addEventListener("click", () => {
       const open = infoToggle.getAttribute("aria-expanded") !== "true";

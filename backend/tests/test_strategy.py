@@ -287,3 +287,39 @@ def test_e4_zones_keep_counting_during_the_watch() -> None:
     assert [o.n for o in res.zones[0].occurrences] == [1, 2, 3]
     # a 5-min watch is over by then, so the R4 bet is taken
     assert [t.rule for t in run_day(_day([*OPEN, *rows]), RULESETS["v3"], watch=5).trades] == ["R4"]  # type: ignore[union-attr]
+
+
+# --- E5: fair value gap entry filter ----------------------------------------------------------
+def test_e5_takes_an_entry_that_leaves_a_fair_value_gap() -> None:
+    # 09:17 high 80 is 10 pts below the 09:15 low 90: a bearish gap, so the DOWN entry stands
+    res = run_day(_day(DOWN_DAY), fvg=True)
+    assert res is not None and [t.rule for t in res.trades] == ["E1"]
+
+
+def test_e5_skips_an_entry_without_a_fair_value_gap() -> None:
+    # same DOWN signal, but the 09:17 high (92) overlaps the 09:15 low (90): no gap
+    rows = [DOWN_DAY[0], DOWN_DAY[1], (80, 92, 73, 74), DOWN_DAY[3]]
+    res = run_day(_day(rows), fvg=True)
+    assert res is not None and res.trades == []
+    (s,) = res.skipped
+    assert (s.rule, s.side, s.level) == ("E5", Side.DOWN, 90)
+    assert s.reason == "No bearish fair value gap on this candle or the 2 before"
+    assert len(run_day(_day(rows)).trades) == 1  # type: ignore[union-attr]  # off by default
+
+
+def test_e5_a_gap_up_to_two_candles_earlier_counts() -> None:
+    # anchor 90; 09:18 low 99 is 4 pts above the 09:16 high 95: a bullish gap.
+    # The UP signal (close 106 past 105) comes 2 candles later at 09:20 -> taken.
+    head = [
+        (100, 101, 90, 92),
+        (92, 95, 91, 94),
+        (94, 100, 94, 99),
+        (99, 104, 99, 103),
+        (103, 104, 102, 103.5),
+    ]
+    up = (103.5, 107, 103, 106)
+    res = run_day(_day([*head, up]), fvg=True)
+    assert res is not None and [(t.side, t.level) for t in res.trades] == [(Side.UP, 90)]
+    # one more quiet candle in between: the gap is 3 candles old, too old
+    late = run_day(_day([*head, (103.5, 104, 103, 103.6), up]), fvg=True)
+    assert late is not None and late.trades == [] and [s.rule for s in late.skipped] == ["E5"]

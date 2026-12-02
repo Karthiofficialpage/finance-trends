@@ -19,6 +19,18 @@ export const MAX_TARGET_TOLERANCE = 25;
 export const OPENING_WATCH = 30;
 /** E4: the longest watch the API and UIs accept. */
 export const MAX_OPENING_WATCH = 180;
+/** E5 (optional, off by default): the smallest fair value gap that counts, in points. */
+export const FVG_MIN_GAP = 3;
+/** E5: the gap may be left by the entry candle or up to this many candles before it. */
+export const FVG_LOOKBACK = 2;
+
+/** E5: the direction of the fair value gap the 3 candles j-2..j leave, if any. */
+export function fairValueGap(h: number[], lo: number[], j: number): Side | null {
+  if (j < 2) return null;
+  if (lo[j] - h[j - 2] >= FVG_MIN_GAP) return "up";
+  if (lo[j - 2] - h[j] >= FVG_MIN_GAP) return "down";
+  return null;
+}
 
 const BASE_RULES = ["S1", "S2", "S3", "L1", "E1", "E3", "X1", "X2", "X3", "X4"] as const;
 const ZONE_RULES = ["R1", "R2", "R3", "R4", "R5"] as const;
@@ -120,6 +132,7 @@ export function runDay(
   tolerance = true, // X5 near-miss target, works with every rule set
   nearMiss = TARGET_TOLERANCE, // X5 distance in points
   watch = 0, // E4 opening watch in minutes (0 here = off; the API and UIs default to OPENING_WATCH)
+  fvg = false, // E5 fair value gap entry filter (off by default)
 ): DayResult | null {
   const rs = ruleset;
   const tol = tolerance ? nearMiss : 0;
@@ -244,6 +257,17 @@ export function runDay(
         `${what} zone ${fmt(blocker.bottom)}-${fmt(blocker.top)} has 2 occurrences, waiting for the 3rd`,
       );
       continue;
+    }
+
+    if (fvg) {
+      let gap = false;
+      for (let k = 0; k <= FVG_LOOKBACK && !gap; k++) gap = fairValueGap(h, lo, i - k) === side;
+      if (!gap) {
+        // E5
+        const kind = side === "up" ? "bullish" : "bearish";
+        skip(side, level, i, "E5", `No ${kind} fair value gap on this candle or the ${FVG_LOOKBACK} before`);
+        continue;
+      }
     }
 
     const dist = side === "up" ? c[i] - level : level - c[i];

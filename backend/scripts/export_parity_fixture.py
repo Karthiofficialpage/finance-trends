@@ -110,15 +110,17 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
             [epoch(t), o, h, lo, c] for t, o, h, lo, c in bars[["open", "high", "low", "close"]].itertuples()
         ],
         # "v1" = X5 near-miss rule on (default 2 pts), "v1/exact" = X5 off, "v1/near5" = X5 at 5 pts,
-        # "v1/watch30" = E4 opening watch of 30 min (the others run without it)
+        # "v1/watch30" = E4 opening watch of 30 min (the others run without it),
+        # "v1/fvg" = E5 fair value gap entry filter on (the others run without it)
         "results": {
-            f"{rs}{suffix}": result_json(run_day(bars, RULESETS[rs], tol, near, watch))
+            f"{rs}{suffix}": result_json(run_day(bars, RULESETS[rs], tol, near, watch, fvg))
             for rs in RULESETS
-            for suffix, tol, near, watch in (
-                ("", True, 2.0, 0),
-                ("/exact", False, 2.0, 0),
-                ("/near5", True, 5.0, 0),
-                ("/watch30", True, 2.0, 30),
+            for suffix, tol, near, watch, fvg in (
+                ("", True, 2.0, 0, False),
+                ("/exact", False, 2.0, 0, False),
+                ("/near5", True, 5.0, 0, False),
+                ("/watch30", True, 2.0, 30, False),
+                ("/fvg", True, 2.0, 0, True),
             )
         },
     }

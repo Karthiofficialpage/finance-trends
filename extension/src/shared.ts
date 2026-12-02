@@ -31,6 +31,7 @@ export type Settings = {
   targetTolerance: boolean; // X5 on/off: a low/high within `nearMiss` pts of the target counts as a touch (any rule set)
   nearMiss: number; // X5 distance in points (0 to MAX_TARGET_TOLERANCE)
   openingWatch: number; // E4: minutes after the open with no entries (0 = off, up to MAX_OPENING_WATCH)
+  fairValueGap: boolean; // E5: grid entries need a fair value gap in their direction (any rule set, off by default)
   layers: Layers;
   panel: boolean;
   alerts: AlertSettings;
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   targetTolerance: true,
   nearMiss: TARGET_TOLERANCE,
   openingWatch: OPENING_WATCH,
+  fairValueGap: false,
   layers: { levels: true, trades: true, skips: true, zones: true, labels: true },
   panel: true,
   alerts: { enabled: true, notify: true, sound: true, start: false, skips: false, zones: false },
@@ -61,9 +63,11 @@ export function clampWatch(v: unknown): number {
   return Math.min(MAX_OPENING_WATCH, Math.max(0, Math.round(n)));
 }
 
-/** Short rule-set suffix for X5 and E4, e.g. " + X5 ±2 + E4 30 min" (each left out when switched off). */
-export const optsSuffix = (s: Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch">) =>
-  (s.targetTolerance ? ` + X5 ±${s.nearMiss}` : "") + (s.openingWatch > 0 ? ` + E4 ${s.openingWatch} min` : "");
+/** Short rule-set suffix for X5, E4 and E5, e.g. " + X5 ±2 + E4 30 min + E5 FVG" (each left out when switched off). */
+export const optsSuffix = (s: Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch"> & { fairValueGap?: boolean }) =>
+  (s.targetTolerance ? ` + X5 ±${s.nearMiss}` : "") +
+  (s.openingWatch > 0 ? ` + E4 ${s.openingWatch} min` : "") +
+  (s.fairValueGap ? " + E5 FVG" : "");
 
 export function normalizeSettings(raw: unknown): Settings {
   const s = (raw ?? {}) as Partial<Settings>;
@@ -76,6 +80,7 @@ export function normalizeSettings(raw: unknown): Settings {
       typeof s.targetTolerance === "boolean" ? s.targetTolerance : DEFAULT_SETTINGS.targetTolerance,
     nearMiss: clampNearMiss(s.nearMiss),
     openingWatch: clampWatch(s.openingWatch),
+    fairValueGap: typeof s.fairValueGap === "boolean" ? s.fairValueGap : DEFAULT_SETTINGS.fairValueGap,
     layers,
     panel: typeof s.panel === "boolean" ? s.panel : DEFAULT_SETTINGS.panel,
     alerts,
