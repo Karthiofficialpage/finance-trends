@@ -179,9 +179,9 @@ function X5Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
               wins a same-candle tie).
             </li>
             <li>
-              Sell trades: low ≤ target + {n}. Buy trades: high ≥ target − {n}. R4 and B3 bets use the same check.
+              Sell trades: low ≤ target + {n}. Buy trades: high ≥ target − {n}. R4 bets use the same check.
             </li>
-            <li>Every rule set (v1-v4). Entries and skipped signals are not affected.</li>
+            <li>Every rule set (v1-v3). Entries and skipped signals are not affected.</li>
             <li>
               On this page: the chart, replay, alerts, the rule-set comparison and the month strip. The extension has
               its own setting in its popup.
@@ -237,12 +237,12 @@ function E4Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
 
         <Section title="Where it is applied">
           <ul className="flex list-disc flex-col gap-1 pl-4">
-            <li>Grid entries (E1), 3rd-occurrence bets (R4) and 3rd near-touch bets (B3).</li>
+            <li>Grid entries (E1) and 3rd-occurrence bets (R4).</li>
             <li>
-              Zones (R1-R5) and bands (B1-B2) keep counting during the watch, so a pattern that forms then can still
+              Zones (R1-R5) keep counting during the watch, so a pattern that forms then can still
               trade after it.
             </li>
-            <li>Every rule set (v1-v4). Exits are not affected.</li>
+            <li>Every rule set (v1-v3). Exits are not affected.</li>
             <li>
               On this page: the chart, replay, alerts, the rule-set comparison and the month strip. The extension has
               its own setting in its popup.

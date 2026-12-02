@@ -7,7 +7,6 @@
  * start line is returned as soon as the two opening candles have closed.
  */
 import type { Bar, Color, DayResult, OpenTrade, RuleSet, Side, Skip, Trade, ZoneResult } from "./types";
-import { BandTracker } from "./bands";
 import { GRID, TRIGGER, type Zone, ZoneTracker } from "./zones";
 
 export { GRID, TRIGGER };
@@ -23,7 +22,6 @@ export const MAX_OPENING_WATCH = 180;
 
 const BASE_RULES = ["S1", "S2", "S3", "L1", "E1", "E3", "X1", "X2", "X3", "X4"] as const;
 const ZONE_RULES = ["R1", "R2", "R3", "R4", "R5"] as const;
-const BAND_RULES = ["B1", "B2", "B3"] as const;
 
 export const RULESETS: Record<string, RuleSet> = {
   v1: {
@@ -33,7 +31,6 @@ export const RULESETS: Record<string, RuleSet> = {
     ruleIds: BASE_RULES,
     maxTriggerDistance: null,
     zones: false,
-    bands: false,
   },
   v2: {
     id: "v2",
@@ -42,7 +39,6 @@ export const RULESETS: Record<string, RuleSet> = {
     ruleIds: [...BASE_RULES, "E2"],
     maxTriggerDistance: 20,
     zones: false,
-    bands: false,
   },
   v3: {
     id: "v3",
@@ -51,18 +47,6 @@ export const RULESETS: Record<string, RuleSet> = {
     ruleIds: [...BASE_RULES, "E2", ...ZONE_RULES],
     maxTriggerDistance: 20,
     zones: true,
-    bands: false,
-  },
-  v4: {
-    id: "v4",
-    name: "3rd near-touch in the band",
-    description:
-      "v2, plus: while no wick reaches either 50-pt level, buy the 3rd near-touch of the lower level " +
-      "(sell the upper), target the other level.",
-    ruleIds: [...BASE_RULES, "E2", ...BAND_RULES],
-    maxTriggerDistance: 20,
-    zones: false,
-    bands: true,
   },
 };
 export const DEFAULT_RULESET = "v1";
@@ -159,7 +143,6 @@ export function runDay(
   const trackers = rs.zones
     ? [new ZoneTracker("resistance", anchor, h, lo, c), new ZoneTracker("support", anchor, h, lo, c)]
     : [];
-  const bands = rs.bands ? new BandTracker(anchor) : null;
   const watchUntil = times[0] + watch * 60; // E4: entries from this candle on
   const watching = `during the opening watch (first ${fmtG(watch)} min)`;
 
@@ -216,17 +199,10 @@ export function runDay(
       if (t !== null && third === null) third = t;
     }
 
-    const bandBets = bands !== null ? bands.step(h[i], lo[i]) : [];
-
     if (exited) continue; // no new entries on the candle that closed a trade
 
     if (watch > 0 && times[i] < watchUntil) {
       // E4: observe only
-      for (const bet of bandBets) {
-        const sup = bet.side === "support";
-        const stop = sup ? bet.lower : bet.upper;
-        skip(sup ? "up" : "down", stop, i, "E4", `3rd near-touch of the ${bet.side} at ${fmt(stop)}, ${watching}`);
-      }
       if (third !== null) {
         const z = third.zone;
         skip(z.res ? "down" : "up", z.edge, i, "E4", `3rd ${z.res ? "resistance" : "support"} occurrence, ${watching}`);
@@ -234,22 +210,6 @@ export function runDay(
       if (sig !== null) skip(sig[0], sig[1], i, "E4", `Signal ${watching}`);
       continue;
     }
-
-    let betTaken = false;
-    for (const bet of bandBets) {
-      // B3
-      const sup = bet.side === "support";
-      const betSide: Side = sup ? "up" : "down";
-      const stop = sup ? bet.lower : bet.upper;
-      const target = sup ? bet.upper : bet.lower;
-      if (cur !== null) {
-        skip(betSide, stop, i, "E3", `3rd near-touch of the ${bet.side} at ${fmt(stop)}, but a trade was already open`);
-      } else {
-        cur = { side: betSide, level: stop, target, entryI: i, rule: "B3" };
-        betTaken = true;
-      }
-    }
-    if (betTaken) continue;
 
     if (third !== null) {
       // R4

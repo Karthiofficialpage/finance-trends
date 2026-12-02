@@ -11,12 +11,10 @@ E1  DOWN: a red candle closes at/below (level - 15), freshly crossing it.
     UP:   a green candle closes at/above (level + 15), freshly crossing it.
 E2  (v2+) The trigger close must be at most 20 points past the level; bigger closes are skipped.
 E3  One trade at a time: signals while a trade is open are skipped.
-E4  (optional, any rule set) Opening watch: no entries (E1, R4, B3) in the first `watch` minutes of the
-    session (30 by default in the API and UIs, 0 = off); zones and bands keep observing meanwhile.
+E4  (optional, any rule set) Opening watch: no entries (E1, R4) in the first `watch` minutes of the
+    session (30 by default in the API and UIs, 0 = off); zones keep observing meanwhile.
 R1-R5 (v3) Resistance/support: repeated rejections past the same ±15 line; see `app.ml.zones`.
     R4 bets the other way at a zone's 3rd occurrence.
-B1-B3 (v4) 3rd near-touch inside a 50-point band that no wick has reached; see `app.ml.bands`.
-    B3 buys the 3rd near-touch of the lower level (sells the upper), target the other level.
 X1  Right: a candle's low (DOWN) / high (UP) touches the target (next level 50 pts away; for R4 bets,
     50 pts from entry). The close does not matter.
 X2  Wrong: a candle closes back across the broken level (for R4 bets, beyond the zone's extreme).
@@ -32,7 +30,6 @@ from math import ceil, floor
 
 import pandas as pd
 
-from app.ml.bands import BandSide, BandTracker
 from app.ml.zones import Zone, ZoneEnd, ZoneKind, ZoneTracker
 
 GRID = 50.0
@@ -68,12 +65,10 @@ class RuleSet:
     rule_ids: tuple[str, ...]
     max_trigger_distance: float | None = None  # E2
     zones: bool = False  # R1-R5
-    bands: bool = False  # B1-B3
 
 
 BASE_RULES = ("S1", "S2", "S3", "L1", "E1", "E3", "X1", "X2", "X3", "X4")
 ZONE_RULES = ("R1", "R2", "R3", "R4", "R5")
-BAND_RULES = ("B1", "B2", "B3")
 
 RULESETS: dict[str, RuleSet] = {
     "v1": RuleSet("v1", "Original", "Any close 15+ points past a level is an entry.", BASE_RULES),
@@ -92,15 +87,6 @@ RULESETS: dict[str, RuleSet] = {
         max_trigger_distance=20.0,
         zones=True,
     ),
-    "v4": RuleSet(
-        "v4",
-        "3rd near-touch in the band",
-        "v2, plus: while no wick reaches either 50-pt level, buy the 3rd near-touch of the lower level "
-        "(sell the upper), target the other level.",
-        (*BASE_RULES, "E2", *BAND_RULES),
-        max_trigger_distance=20.0,
-        bands=True,
-    ),
 }
 DEFAULT_RULESET = "v1"
 
@@ -115,7 +101,7 @@ class Trade:
     exit_time: pd.Timestamp
     exit_price: float
     outcome: Outcome
-    rule: str = "E1"  # E1 grid entry, R4 third-occurrence bet, B3 3rd near-touch
+    rule: str = "E1"  # E1 grid entry, R4 third-occurrence bet
 
     @property
     def points(self) -> float:
@@ -264,7 +250,6 @@ def run_day(
         if rs.zones
         else ()
     )
-    bands = BandTracker(anchor) if rs.bands else None
     watch_until = times[0] + pd.Timedelta(minutes=watch)  # E4: entries from this candle on
     watching = f"during the opening watch (first {watch:g} min)"
 
@@ -315,25 +300,10 @@ def run_day(
             if t is not None and third is None:
                 third = t
 
-        band_bets = bands.step(h[i], lo[i]) if bands is not None else []
-
         if exited:  # no new entries on the candle that closed a trade
             continue
 
         if watch > 0 and times[i] < watch_until:  # E4: observe only
-            for bet in band_bets:
-                sup = bet.side is BandSide.SUPPORT
-                stop = bet.lower if sup else bet.upper
-                skipped.append(
-                    Skip(
-                        Side.UP if sup else Side.DOWN,
-                        stop,
-                        times[i],
-                        float(c[i]),
-                        "E4",
-                        f"3rd near-touch of the {bet.side.value} at {stop:,.2f}, {watching}",
-                    )
-                )
             if third is not None:
                 z = third.zone
                 skipped.append(
@@ -348,29 +318,6 @@ def run_day(
                 )
             if sig is not None:
                 skipped.append(Skip(sig[0], sig[1], times[i], float(c[i]), "E4", f"Signal {watching}"))
-            continue
-
-        bet_taken = False
-        for bet in band_bets:  # B3
-            sup = bet.side is BandSide.SUPPORT
-            bet_side = Side.UP if sup else Side.DOWN
-            stop, target = (bet.lower, bet.upper) if sup else (bet.upper, bet.lower)
-            what = f"{bet.side.value} at {stop:,.2f}"
-            if cur is not None:
-                skipped.append(
-                    Skip(
-                        bet_side,
-                        stop,
-                        times[i],
-                        float(c[i]),
-                        "E3",
-                        f"3rd near-touch of the {what}, but a trade was already open",
-                    )
-                )
-            else:
-                cur = _Open(bet_side, stop, target, i, "B3")
-                bet_taken = True
-        if bet_taken:
             continue
 
         if third is not None:  # R4
