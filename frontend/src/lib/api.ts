@@ -78,11 +78,11 @@ export async function getDays(): Promise<DaysIndex> {
  * `engine` (from the rule book) is part of the cache key: changing the strategy code invalidates them.
  */
 /**
- * X5, E4 and E5 query params. The X5 distance is left out when X5 is off so every "off" request shares
+ * X5, E4, E5 and E6 query params. The X5 distance is left out when X5 is off so every "off" request shares
  * one cache entry.
  */
 const x5Query = (n: StrategyOpts) =>
-  `${n.on ? `tolerance=true&near_miss=${n.pts}` : "tolerance=false"}&watch=${n.watch}&fvg=${n.fvg}`;
+  `${n.on ? `tolerance=true&near_miss=${n.pts}` : "tolerance=false"}&watch=${n.watch}&fvg=${n.fvg}&fail_wait=${n.fw}`;
 
 export async function getDay(day: string, ruleset: string, opts: StrategyOpts, engine: string): Promise<DayDetail> {
   "use cache";

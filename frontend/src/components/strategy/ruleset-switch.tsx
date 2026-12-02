@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { clampNearMiss, clampWatch, type StrategyOpts, strategyHref } from "@/lib/strategy-url";
 import {
   FVG_LOOKBACK,
+  GRID,
   FVG_MIN_GAP,
   MAX_OPENING_WATCH,
   MAX_TARGET_TOLERANCE,
@@ -33,9 +34,10 @@ type Props = {
   x5Rule?: Rule;
   e4Rule?: Rule;
   e5Rule?: Rule;
+  e6Rule?: Rule;
 };
 
-export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5Rule }: Props) {
+export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const go = (rs: string, n: StrategyOpts) => start(() => router.push(strategyHref(day, rs, n)));
@@ -163,6 +165,19 @@ export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5
           <span className="font-mono text-muted-foreground">E5</span> Fair value gap
         </Label>
         <E5Info rule={e5Rule} opts={opts} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Switch
+          id="e6"
+          size="sm"
+          checked={opts.fw}
+          onCheckedChange={(fw) => go(current, { ...opts, fw })}
+          aria-label="E6 wait after a failed trade"
+        />
+        <Label htmlFor="e6" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">E6</span> Wait after a failure
+        </Label>
+        <E6Info rule={e6Rule} opts={opts} />
       </div>
       {pending && <Spinner className="text-muted-foreground" />}
     </div>
@@ -338,6 +353,58 @@ function E5Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
         <Separator />
         <Button variant="outline" size="sm" className="w-fit" asChild>
           <Link href="/rules#E5">
+            Open in rule book <ArrowRightIcon />
+          </Link>
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Rule-book card for E6: after a failed trade, wait for a target 50 pts away to be touched. */
+function E6Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label="About rule E6" className="text-muted-foreground">
+          <InfoIcon />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] gap-3 p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary" className="font-mono">
+            E6
+          </Badge>
+          <span className="font-medium">{rule?.title ?? "Wait after a failure"}</span>
+          <Badge variant="outline">{opts.fw ? "On" : "Off"}</Badge>
+        </div>
+
+        <Section title="Rule">
+          When a trade fails (X2), no new entries until price touches a target {GRID} pts away, up or down: for a
+          grid trade the levels {GRID} pts above and below its broken level, for an R4 bet {GRID} pts above and below
+          its entry. The X5 near-miss distance counts for that touch. Signals before it are skipped (E6).
+        </Section>
+
+        <Section title="Why">
+          A failure means price is chopping around the level. Waiting for it to reach the next level either way lets
+          the market pick a direction before we trade again, instead of re-entering the same chop. On 2015-2026
+          backtests it raised the win rate slightly but skipped mostly winners, so v1 and v2 lost points with it.
+        </Section>
+
+        <Section title="Where it is applied">
+          <ul className="flex list-disc flex-col gap-1 pl-4">
+            <li>Grid entries (E1) and R4 bets. Zones keep counting while waiting.</li>
+            <li>Every rule set (v1-v3). Off by default.</li>
+            <li>
+              On this page: the chart, replay, alerts, the rule-set comparison and the month strip. The extension has
+              its own setting in its popup.
+            </li>
+          </ul>
+        </Section>
+
+        <Separator />
+        <Button variant="outline" size="sm" className="w-fit" asChild>
+          <Link href="/rules#E6">
             Open in rule book <ArrowRightIcon />
           </Link>
         </Button>

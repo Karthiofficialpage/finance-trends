@@ -126,6 +126,27 @@
           <li>Every rule set (v1-v3). Off by default.</li>
         </ul>
       </div>
+      <div class="x5">
+        <label><input type="checkbox" id="failwait" /> E6 wait after a failure</label>
+        <button type="button" class="info" id="e6-info-toggle" aria-expanded="false" aria-controls="e6-info"
+          aria-label="About rule E6" title="About rule E6">i</button>
+      </div>
+      <div class="rulebook" id="e6-info" hidden>
+        <p><b>E6 · Wait after a failure</b> <span class="tag" id="e6-state"></span></p>
+        <h3>Rule</h3>
+        <p>When a trade fails, no new entries until price touches a target 50 pts away, up or down: the levels
+          50 pts above and below the broken level (for an R4 bet, 50 pts above and below its entry). The X5
+          near-miss distance counts for that touch.</p>
+        <h3>Why</h3>
+        <p>A failure means price is chopping around the level. Waiting for the next level either way lets the
+          market pick a direction before trading again. On 2015-2026 backtests it skipped mostly winners, so v1
+          and v2 lost points with it.</p>
+        <h3>Where it is applied</h3>
+        <ul>
+          <li>Grid entries (E1) and R4 bets; skipped ones show as E6. Zones keep counting.</li>
+          <li>Every rule set (v1-v3). Off by default.</li>
+        </ul>
+      </div>
     </section>
     <section>
       <h2>Show on chart</h2>

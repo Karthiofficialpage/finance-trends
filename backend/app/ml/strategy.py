@@ -17,6 +17,10 @@ E5  (optional, off by default, any rule set) Fair value gap: an E1 entry needs a
     direction left by the entry candle or one of the FVG_LOOKBACK candles before it. A bullish gap at
     candle j: low[j] is at least FVG_MIN_GAP pts above high[j-2]; a bearish gap: high[j] at least
     FVG_MIN_GAP pts below low[j-2].
+E6  (optional, off by default, any rule set) Wait after a failure: once a trade
+    fails (X2), no entries (E1, R4) until price touches one of the two targets 50 pts away: for a grid
+    trade the levels 50 pts above and below its broken level, for an R4 bet 50 pts above and below its
+    entry. The X5 near-miss distance applies to that touch.
 R1-R5 (v3) Resistance/support: repeated rejections past the same ±15 line; see `app.ml.zones`.
     R4 bets the other way at a zone's 3rd occurrence.
 X1  Right: a candle's low (DOWN) / high (UP) touches the target (next level 50 pts away; for R4 bets,
@@ -242,13 +246,15 @@ def run_day(
     near_miss: float = TARGET_TOLERANCE,
     watch: int = 0,
     fvg: bool = False,
+    fail_wait: bool = False,
 ) -> DayResult | None:
     """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted).
 
     `tolerance` switches the optional X5 near-miss rule (on by default, works with every rule set);
     `near_miss` is its distance in points. `watch` is the optional E4 opening watch in minutes
     (0 here = off; the API and UIs default to OPENING_WATCH). `fvg` switches the optional E5
-    fair value gap entry filter (off by default).
+    fair value gap entry filter (off by default). `fail_wait` switches the optional E6 wait after a
+    failed trade (off by default).
     """
     rs = ruleset or RULESETS[DEFAULT_RULESET]
     tol = float(near_miss) if tolerance else 0.0
@@ -273,6 +279,7 @@ def run_day(
     )
     watch_until = times[0] + pd.Timedelta(minutes=watch)  # E4: entries from this candle on
     watching = f"during the opening watch (first {watch:g} min)"
+    retouch: tuple[float, float] | None = None  # E6: (below, above) targets to touch after a failure
 
     def close_trade(t: _Open, j: int, px: float, outcome: Outcome) -> None:
         trades.append(
@@ -290,6 +297,8 @@ def run_day(
         )
 
     for i in range(2, n):
+        if retouch is not None and (lo[i] <= retouch[0] + tol or h[i] >= retouch[1] - tol):  # E6 released
+            retouch = None
         exited = False
         if cur is not None:
             if cur.side is Side.DOWN:
@@ -302,6 +311,9 @@ def run_day(
                 cur, exited = None, True
             elif failed:  # X2
                 close_trade(cur, i, c[i], Outcome.FAILED)
+                if fail_wait:  # E6
+                    mid = cur.level if cur.rule == "E1" else float(c[cur.entry_i])
+                    retouch = (mid - GRID, mid + GRID)
                 cur, exited = None, True
 
         sig = _signal(anchor, o[i], c[i - 1], c[i])
@@ -339,6 +351,26 @@ def run_day(
                 )
             if sig is not None:
                 skipped.append(Skip(sig[0], sig[1], times[i], float(c[i]), "E4", f"Signal {watching}"))
+            continue
+
+        if retouch is not None:  # E6: observe only
+            waiting = (
+                f"after a failed trade, waiting for {retouch[0]:,.2f} or {retouch[1]:,.2f} to be touched"
+            )
+            if third is not None:
+                z = third.zone
+                skipped.append(
+                    Skip(
+                        Side.DOWN if z.res else Side.UP,
+                        z.edge,
+                        times[i],
+                        float(c[i]),
+                        "E6",
+                        f"3rd {'resistance' if z.res else 'support'} occurrence {waiting}",
+                    )
+                )
+            if sig is not None:
+                skipped.append(Skip(sig[0], sig[1], times[i], float(c[i]), "E6", f"Signal {waiting}"))
             continue
 
         if third is not None:  # R4
@@ -443,11 +475,12 @@ def run(
     near_miss: float = TARGET_TOLERANCE,
     watch: int = 0,
     fvg: bool = False,
+    fail_wait: bool = False,
 ) -> list[DayResult]:
     """Run every session in a multi-day 1-minute OHLC frame."""
     results = []
     for _, day in bars.groupby(pd.DatetimeIndex(bars.index).normalize()):
-        res = run_day(day, ruleset, tolerance, near_miss, watch, fvg)
+        res = run_day(day, ruleset, tolerance, near_miss, watch, fvg, fail_wait)
         if res is not None:
             results.append(res)
     return results

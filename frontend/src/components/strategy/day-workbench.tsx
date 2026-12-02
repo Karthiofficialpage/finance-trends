@@ -40,6 +40,7 @@ const RULE_LABEL: Record<string, string> = {
   E3: "Trade already open",
   E4: "Opening watch",
   E5: "No fair value gap",
+  E6: "Waiting after a failure",
   R3: "Waiting for 3rd occurrence",
 };
 
@@ -82,10 +83,10 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
   const layerList = detail.zones.length > 0 ? LAYERS : LAYERS.filter((l) => l.key !== "sr");
   const [focus, setFocus] = useState<Focus>(null);
   const [skipFilter, setSkipFilter] = useState(defaultFilter);
-  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${replay.on}`);
+  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${detail.rules.fail_wait}/${replay.on}`);
 
   // reset per-day state when the day or rule set changes (state adjusted during render, no effect)
-  const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${replay.on}`;
+  const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${detail.rules.fail_wait}/${replay.on}`;
   if (key !== dayKey) {
     setDayKey(key);
     setSelected(null);

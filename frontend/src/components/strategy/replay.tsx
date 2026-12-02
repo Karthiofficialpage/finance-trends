@@ -77,7 +77,7 @@ export function useReplay(detail: DayDetail): Replay {
   const tracker = useRef(new AlertTracker());
   const epoch = useRef(0); // bumped on every jump: a new tracker key = a silent baseline
 
-  const dayKey = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}`;
+  const dayKey = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${detail.rules.fail_wait}`;
   const [seenDay, setSeenDay] = useState(dayKey);
   if (seenDay !== dayKey) {
     // another day or rule set: leave replay (state adjusted during render, no effect)
