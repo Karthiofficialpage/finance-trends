@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RULESETS, runDay } from "@trend/core/strategy";
+import { type EntryFilters, NO_FILTERS, RULESETS, runDay } from "@trend/core/strategy";
 import type { Bar } from "@trend/core/types";
 
 type Fixture = { days: { day: string; bars: number[][]; results: Record<string, unknown> }[] };
@@ -30,11 +30,14 @@ describe.each(files)("%s", (file) => {
     [rs, "E4 30 min", true, 2, 30, `${rs}/watch30`, false],
     [rs, "E5 FVG", true, 2, 0, `${rs}/fvg`, true],
     [rs, "E6 wait", true, 2, 0, `${rs}/failwait`, false, true],
-  ]) as [string, string, boolean, number, number, string, boolean?, boolean?][];
-  it.each(cases)("rule set %s (%s) matches Python on every day", (rs, _label, tolerance, nearMiss, watch, key, fvg, fw) => {
+    [rs, "E7 trend", true, 2, 0, `${rs}/trend`, false, false, { ...NO_FILTERS, trend: true }],
+    [rs, "E8 17-25", true, 2, 0, `${rs}/window`, false, false, { ...NO_FILTERS, entryMin: 17, entryMax: 25 }],
+    [rs, "E9 max 2", true, 2, 0, `${rs}/max2`, false, false, { ...NO_FILTERS, maxTrades: 2 }],
+  ]) as [string, string, boolean, number, number, string, boolean?, boolean?, EntryFilters?][];
+  it.each(cases)("rule set %s (%s) matches Python on every day", (rs, _label, tolerance, nearMiss, watch, key, fvg, fw, filters) => {
     let compared = 0;
     for (const d of fx.days) {
-      const res = runDay(toBars(d.bars), RULESETS[rs], true, tolerance, nearMiss, watch, fvg ?? false, fw ?? false);
+      const res = runDay(toBars(d.bars), RULESETS[rs], true, tolerance, nearMiss, watch, fvg ?? false, fw ?? false, filters ?? NO_FILTERS);
       const got = res && {
         combo: res.combo,
         anchor: res.anchor,

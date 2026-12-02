@@ -24,6 +24,20 @@ export const FVG_MIN_GAP = 3;
 /** E5: the gap may be left by the entry candle or up to this many candles before it. */
 export const FVG_LOOKBACK = 2;
 
+/** E8: the largest window bound the API and UIs accept. */
+export const MAX_ENTRY_DISTANCE = 100;
+/** E9: the largest daily limit the API and UIs accept. */
+export const MAX_TRADES_PER_DAY = 20;
+
+/** The optional E7-E9 entry filters, all off by default (see `runDay`). */
+export type EntryFilters = {
+  trend: boolean; // E7: grid entries only in the direction of price vs the day's first open
+  entryMin: number | null; // E8: entry window, pts past the level (null = no bound)
+  entryMax: number | null;
+  maxTrades: number; // E9: entries a day, 0 = no limit
+};
+export const NO_FILTERS: EntryFilters = { trend: false, entryMin: null, entryMax: null, maxTrades: 0 };
+
 /** E5: the direction of the fair value gap the 3 candles j-2..j leave, if any. */
 export function fairValueGap(h: number[], lo: number[], j: number): Side | null {
   if (j < 2) return null;
@@ -134,6 +148,7 @@ export function runDay(
   watch = 0, // E4 opening watch in minutes (0 here = off; the API and UIs default to OPENING_WATCH)
   fvg = false, // E5 fair value gap entry filter (off by default)
   failWait = false, // E6 wait after a failed trade (off by default)
+  filters: EntryFilters = NO_FILTERS, // E7 trend with the day, E8 entry window, E9 daily limit (all off by default)
 ): DayResult | null {
   const rs = ruleset;
   const tol = tolerance ? nearMiss : 0;
@@ -160,6 +175,9 @@ export function runDay(
   const watchUntil = times[0] + watch * 60; // E4: entries from this candle on
   const watching = `during the opening watch (first ${fmtG(watch)} min)`;
   let retouch: [number, number] | null = null; // E6: (below, above) targets to touch after a failure
+  const dayOpen = o[0]; // E7
+  const maxTrades = Math.trunc(filters.maxTrades);
+  let entered = 0; // E9: entries so far today
 
   const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"]) => {
     trades.push({
@@ -243,6 +261,17 @@ export function runDay(
       continue;
     }
 
+    if (maxTrades > 0 && entered >= maxTrades) {
+      // E9: observe only
+      const limit = `daily limit of ${maxTrades} trade${maxTrades > 1 ? "s" : ""} reached`;
+      if (third !== null) {
+        const z = third.zone;
+        skip(z.res ? "down" : "up", z.edge, i, "E9", `3rd ${z.res ? "resistance" : "support"} occurrence, ${limit}`);
+      }
+      if (sig !== null) skip(sig[0], sig[1], i, "E9", `Signal, ${limit}`);
+      continue;
+    }
+
     if (third !== null) {
       // R4
       const z = third.zone;
@@ -253,6 +282,7 @@ export function runDay(
       } else {
         const target = z.res ? c[i] - GRID : c[i] + GRID;
         cur = { side: betSide, level: z.edge, target, entryI: i, rule: "R4" };
+        entered++;
         continue;
       }
     }
@@ -278,6 +308,14 @@ export function runDay(
       continue;
     }
 
+    if (filters.trend && !(side === "up" ? c[i] > dayOpen : c[i] < dayOpen)) {
+      // E7
+      const dir = side === "up" ? "UP" : "DOWN";
+      const rel = side === "up" ? "not above" : "not below";
+      skip(side, level, i, "E7", `${dir} against the day: close ${fmt(c[i])} is ${rel} the open ${fmt(dayOpen)}`);
+      continue;
+    }
+
     if (fvg) {
       let gap = false;
       for (let k = 0; k <= FVG_LOOKBACK && !gap; k++) gap = fairValueGap(h, lo, i - k) === side;
@@ -296,8 +334,18 @@ export function runDay(
       continue;
     }
 
+    const { entryMin, entryMax } = filters;
+    if ((entryMin !== null && dist < entryMin) || (entryMax !== null && dist > entryMax)) {
+      // E8
+      const loTxt = fmtG(entryMin ?? TRIGGER);
+      const hiTxt = entryMax !== null ? fmtG(entryMax) : "any";
+      skip(side, level, i, "E8", `Closed ${dist.toFixed(2)} pts past the level, outside the ${loTxt}-${hiTxt} entry window`);
+      continue;
+    }
+
     const target = side === "down" ? level - GRID : level + GRID;
     cur = { side, level, target, entryI: i, rule: "E1" };
+    entered++;
   }
 
   let open: OpenTrade | null = null;

@@ -74,6 +74,10 @@ class BarStore:
         watch: int = OPENING_WATCH,
         fvg: bool = False,
         fail_wait: bool = False,
+        trend: bool = False,
+        entry_min: float | None = None,
+        entry_max: float | None = None,
+        max_trades: int = 0,
     ) -> DayResult | None:
         # X5 off ignores the distance, so share one cache entry for every off request
         return self._result(
@@ -84,9 +88,36 @@ class BarStore:
             int(watch),
             bool(fvg),
             bool(fail_wait),
+            bool(trend),
+            None if entry_min is None else float(entry_min),
+            None if entry_max is None else float(entry_max),
+            int(max_trades),
         )
 
     def _compute(
-        self, d: date, ruleset: str, tolerance: bool, near_miss: float, watch: int, fvg: bool, fail_wait: bool
+        self,
+        d: date,
+        ruleset: str,
+        tolerance: bool,
+        near_miss: float,
+        watch: int,
+        fvg: bool,
+        fail_wait: bool,
+        trend: bool,
+        entry_min: float | None,
+        entry_max: float | None,
+        max_trades: int,
     ) -> DayResult | None:
-        return run_day(self.bars(d), RULESETS[ruleset], tolerance, near_miss, watch, fvg, fail_wait)
+        return run_day(
+            self.bars(d),
+            RULESETS[ruleset],
+            tolerance,
+            near_miss,
+            watch,
+            fvg,
+            fail_wait,
+            trend,
+            entry_min,
+            entry_max,
+            max_trades,
+        )

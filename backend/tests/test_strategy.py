@@ -353,3 +353,57 @@ def test_e6_keeps_waiting_without_a_touch() -> None:
     res = run_day(_day(rows), fail_wait=True)
     assert res is not None and [t.outcome for t in res.trades] == [Outcome.FAILED]
     assert [s.rule for s in res.skipped] == ["E6", "E6"]
+
+
+DOWN_16 = [(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 39, 45)]  # close 16 pts past 90
+
+
+# --- E7: trend with the day -------------------------------------------------------------------
+# day open 100, anchor 90; a red gap candle to 130 (no signal), then a red close 124 crosses 125:
+# DOWN at level 140, but 124 is above the day's open, so it goes against the day.
+AGAINST = [(100, 101, 90, 92), (92, 95, 91, 94), (131, 131, 129, 130), (130, 130, 123, 124)]
+
+
+def test_e7_skips_an_entry_against_the_day() -> None:
+    res = run_day(_day(AGAINST), trend=True)
+    assert res is not None and res.trades == []
+    (s,) = res.skipped
+    assert (s.rule, s.side, s.level) == ("E7", Side.DOWN, 140)
+    assert s.reason == "DOWN against the day: close 124.00 is not below the open 100.00"
+    off = run_day(_day(AGAINST))
+    assert off is not None and [(t.side, t.level) for t in off.trades] == [(Side.DOWN, 140)]
+
+
+def test_e7_takes_an_entry_with_the_day() -> None:
+    # close 74 is below the day's open 100: DOWN goes with the day
+    res = run_day(_day(DOWN_16), trend=True)
+    assert res is not None and [t.outcome for t in res.trades] == [Outcome.TARGET]
+
+
+# --- E8: entry window -------------------------------------------------------------------------
+
+
+def test_e8_skips_a_close_outside_the_window() -> None:
+    res = run_day(_day(DOWN_16), entry_min=17, entry_max=25)
+    assert res is not None and res.trades == []
+    (s,) = res.skipped
+    assert (s.rule, s.trigger_distance) == ("E8", 16)
+    assert s.reason == "Closed 16.00 pts past the level, outside the 17-25 entry window"
+    capped = run_day(_day(DOWN_16), entry_max=15)
+    assert capped is not None and capped.skipped[0].reason.endswith("outside the 15-15 entry window")
+
+
+def test_e8_takes_a_close_inside_the_window() -> None:
+    res = run_day(_day(DOWN_16), entry_min=16, entry_max=25)
+    assert res is not None and len(res.trades) == 1 and res.skipped == []
+
+
+# --- E9: daily limit --------------------------------------------------------------------------
+def test_e9_stops_entries_after_the_daily_limit() -> None:
+    rows = [*FAIL_HEAD, RESIGNAL]  # a failed trade, then a 2nd signal at 09:19
+    res = run_day(_day(rows), max_trades=1)
+    assert res is not None and [t.outcome for t in res.trades] == [Outcome.FAILED]
+    (s,) = res.skipped
+    assert (s.rule, s.reason) == ("E9", "Signal, daily limit of 1 trade reached")
+    two = run_day(_day(rows), max_trades=2)
+    assert two is not None and len(two.trades) == 2

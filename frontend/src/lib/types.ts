@@ -59,7 +59,19 @@ export type DayDetail = {
   anchor: number | null;
   anchor_source: string | null;
   note: string | null;
-  rules: { grid: number; trigger: number; max_trigger_distance: number | null; target_tolerance: number; opening_watch: number; fair_value_gap: boolean; fail_wait: boolean }; // target_tolerance: X5 distance, 0 when off; opening_watch: E4 minutes, 0 when off; fair_value_gap: E5 on/off; fail_wait: E6 on/off
+  rules: {
+    grid: number;
+    trigger: number;
+    max_trigger_distance: number | null;
+    target_tolerance: number; // X5 distance, 0 when off
+    opening_watch: number; // E4 minutes, 0 when off
+    fair_value_gap: boolean; // E5
+    fail_wait: boolean; // E6
+    trend: boolean; // E7 trend with the day
+    entry_min: number | null; // E8 entry window, pts past the level (null = no bound)
+    entry_max: number | null;
+    max_trades: number; // E9 entries a day, 0 = no limit
+  };
   levels: number[];
   bars: Bar[];
   trades: Trade[];
@@ -78,6 +90,10 @@ export type MonthSummary = {
   opening_watch: number; // E4 minutes after the open with no entries, 0 when off
   fair_value_gap: boolean; // E5 fair value gap entry filter
   fail_wait: boolean; // E6 wait after a failed trade
+  trend: boolean; // E7
+  entry_min: number | null; // E8
+  entry_max: number | null;
+  max_trades: number; // E9
   month: string;
   days: DaySummary[];
   trades: number;
@@ -129,3 +145,52 @@ export type DataStatus = {
   next_auto: string | null;
   last_sync: SyncResult | null;
 };
+
+/** One full set of strategy options, as the strategy lab API takes and returns them. */
+export type LabConfig = {
+  ruleset: string;
+  tolerance: boolean;
+  near_miss: number; // X5 distance, 0 when X5 is off
+  watch: number;
+  fvg: boolean;
+  fail_wait: boolean;
+  trend: boolean;
+  entry_min: number | null;
+  entry_max: number | null;
+  max_trades: number;
+};
+
+/** Whole-history results of one option set, after costs, with wins booked at the take-profit limit price. */
+export type LabMetrics = {
+  sessions: number;
+  trades: number;
+  trades_per_day: number;
+  active_days: number; // % of sessions with a trade
+  win_rate: number; // % of trades that made money after costs
+  avg_win: number;
+  avg_loss: number;
+  per_trade: number;
+  net_points: number;
+  green_days: number; // % of days with trades that ended up
+  green_months: number;
+  years_up: number;
+  years: number;
+  max_drawdown: number;
+  equity: { month: string; points: number }[];
+  by_year: { year: number; points: number }[];
+};
+
+export type LabTag = "baseline" | "recommended" | "alternative" | "caution";
+
+export type LabPreset = { id: string; name: string; summary: string; tag: LabTag; config: LabConfig; metrics: LabMetrics };
+
+export type LabResults = {
+  engine: string;
+  cost: number;
+  since: string | null;
+  first: string | null;
+  last: string | null;
+  presets: LabPreset[];
+};
+
+export type LabEvaluation = { cost: number; since: string | null; config: LabConfig; metrics: LabMetrics };

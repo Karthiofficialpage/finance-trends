@@ -19,6 +19,11 @@ the same alerts as the extension fire as each candle closes: a **BUY / SELL** ca
 (price, target, stop, reward : risk) and exit (result, today's total), a chime and, if you allow them,
 desktop notifications. Start line, zone and skipped-signal alerts are optional. Keys: Space play/pause, ←/→ step, Esc exit.
 
+**Strategy lab:** `/lab` replays every preset strategy over all sessions and scores it after a cost per
+trade (win rate, points per trade, trades a day, green days and months, worst drop), with wins booked at the
+take-profit price a live order would get. Build your own combination of rules (E4-E9, X5) and **Adopt** the
+one you want: `/strategy` then opens with it. Replays are cached in `backend/artifacts/lab/`.
+
 **On TradingView:** the [Chrome extension](extension/README.md) applies v1/v2/v3 to the live
 1-minute NIFTY chart on tradingview.com, using the candles already on the page (no backend needed),
 and alerts you on every entry and exit (chart card, chime, desktop notification). `Start Trend`

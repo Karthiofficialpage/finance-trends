@@ -4,17 +4,29 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from app.core.config import get_settings
 from app.ml.strategy import (
     DEFAULT_RULESET,
+    MAX_ENTRY_DISTANCE,
     MAX_OPENING_WATCH,
     MAX_TARGET_TOLERANCE,
+    MAX_TRADES_PER_DAY,
     OPENING_WATCH,
     RULESETS,
     TARGET_TOLERANCE,
+    EntryFilters,
 )
-from app.schemas.strategy import DayDetail, DaysIndex, MonthSummary, RuleBookOut
+from app.schemas.strategy import DayDetail, DaysIndex, LabEvalOut, LabOut, MonthSummary, RuleBookOut
 from app.services.bar_store import BarStore
-from app.services.strategy_view import day_detail, month_summary, rulebook
+from app.services.lab import Lab, LabConfig
+from app.services.strategy_view import (
+    day_detail,
+    engine_version,
+    lab_evaluate,
+    lab_presets,
+    month_summary,
+    rulebook,
+)
 
 router = APIRouter(prefix="/strategy", tags=["strategy"])
 
@@ -69,6 +81,30 @@ FailWait = Annotated[
 ]
 
 
+def get_filters(
+    trend: Annotated[
+        bool, Query(description="Rule E7 on/off: grid entries only with the day (price vs its open)")
+    ] = False,
+    entry_min: Annotated[
+        float | None,
+        Query(ge=0, le=MAX_ENTRY_DISTANCE, description="Rule E8: the least pts past the level for an entry"),
+    ] = None,
+    entry_max: Annotated[
+        float | None,
+        Query(ge=0, le=MAX_ENTRY_DISTANCE, description="Rule E8: the most pts past the level for an entry"),
+    ] = None,
+    max_trades: Annotated[
+        int, Query(ge=0, le=MAX_TRADES_PER_DAY, description="Rule E9: entries a day (0 = no limit)")
+    ] = 0,
+) -> EntryFilters:
+    if entry_min is not None and entry_max is not None and entry_min > entry_max:
+        raise HTTPException(status_code=422, detail="entry_min must not be above entry_max")
+    return EntryFilters(trend, entry_min, entry_max, max_trades)
+
+
+Filters = Annotated[EntryFilters, Depends(get_filters)]
+
+
 @router.get("/rules", response_model=RuleBookOut)
 def get_rules() -> RuleBookOut:
     return rulebook()
@@ -92,10 +128,11 @@ def get_day(
     watch: Watch = OPENING_WATCH,
     fvg: Fvg = False,
     fail_wait: FailWait = False,
+    filters: Filters = EntryFilters(),  # noqa: B008
 ) -> DayDetail:
     if not store.has(day):
         raise HTTPException(status_code=404, detail=f"No trading data for {day}")
-    return day_detail(store, day, ruleset, tolerance, near_miss, watch, fvg, fail_wait)
+    return day_detail(store, day, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters)
 
 
 @router.get("/months/{month}", response_model=MonthSummary)
@@ -108,7 +145,42 @@ def get_month(
     watch: Watch = OPENING_WATCH,
     fvg: Fvg = False,
     fail_wait: FailWait = False,
+    filters: Filters = EntryFilters(),  # noqa: B008
 ) -> MonthSummary:
     if not MONTH_RE.match(month):
         raise HTTPException(status_code=422, detail="Month must look like 2026-11")
-    return month_summary(store, month, ruleset, tolerance, near_miss, watch, fvg, fail_wait)
+    return month_summary(store, month, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters)
+
+
+def get_lab(store: Store) -> Lab:
+    settings = get_settings()
+    return Lab.for_store(store, settings.artifacts_dir if settings.lab_cache else None, engine_version())
+
+
+LabDep = Annotated[Lab, Depends(get_lab)]
+Cost = Annotated[float, Query(ge=0, le=20, description="Points charged per trade (brokerage + slippage)")]
+Since = Annotated[date | None, Query(description="Score sessions from this day on (default: all)")]
+
+
+@router.get("/lab", response_model=LabOut)
+def get_lab_presets(lab: LabDep, cost: Cost = 1.0, since: Since = None) -> LabOut:
+    """Every preset in the strategy lab, scored over the whole history (or from `since`)."""
+    return lab_presets(lab, cost, since)
+
+
+@router.get("/lab/evaluate", response_model=LabEvalOut)
+def evaluate_lab(
+    lab: LabDep,
+    ruleset: RuleSetId,
+    tolerance: Tolerance = True,
+    near_miss: NearMiss = TARGET_TOLERANCE,
+    watch: Watch = OPENING_WATCH,
+    fvg: Fvg = False,
+    fail_wait: FailWait = False,
+    filters: Filters = EntryFilters(),  # noqa: B008
+    cost: Cost = 1.0,
+    since: Since = None,
+) -> LabEvalOut:
+    """Any set of options, replayed over the whole history and scored like the presets."""
+    config = LabConfig(ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters)
+    return lab_evaluate(lab, config, cost, since)

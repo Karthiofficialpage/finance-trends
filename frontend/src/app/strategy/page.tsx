@@ -13,8 +13,9 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getAdopted } from "@/lib/adopted";
 import { getDay, getDays, getMonth, getRuleBook } from "@/lib/api";
-import { type StrategyOpts, failWaitLabel, fvgLabel, nearMissLabel, parseOpts, strategyHref, watchLabel } from "@/lib/strategy-url";
+import { type StrategyOpts, hasOptsParams, optsLabel, parseOpts, strategyHref } from "@/lib/strategy-url";
 import { dayLabel, monthLabel, price, signed, tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DayDetail, DaySummary, MonthSummary, RuleBook, RuleSet } from "@/lib/types";
@@ -50,8 +51,11 @@ export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
 }
 
 async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchParams">) {
-  const { day, rules, x5, near, watch, fvg, fw } = await searchParams;
-  const opts = parseOpts(x5, near, watch, fvg, fw);
+  const { day, rules, x5, near, watch, fvg, fw, trend, win, maxn } = await searchParams;
+  const params = { x5, near, watch, fvg, fw, trend, win, maxn };
+  // a bare /strategy (or /strategy?day=...) opens with the strategy adopted in the Strategy lab, if any
+  const adopted = hasOptsParams({ ...params, rules }) ? null : await getAdopted();
+  const opts = adopted?.opts ?? parseOpts(params);
   let index, book: RuleBook;
   try {
     [index, book] = await Promise.all([getDays(), getRuleBook()]);
@@ -76,7 +80,7 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
     );
   }
 
-  const ruleset = book.rulesets.find((r) => r.id === rules)?.id ?? book.default_ruleset;
+  const ruleset = book.rulesets.find((r) => r.id === (adopted?.ruleset ?? rules))?.id ?? book.default_ruleset;
   const requested = typeof day === "string" && DATE_RE.test(day) ? day : null;
   const current = requested ? (index.days.find((d) => d >= requested) ?? index.last) : index.last;
   const month = current.slice(0, 7);
@@ -110,7 +114,19 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
           e4Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E4")}
           e5Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E5")}
           e6Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E6")}
+          e7Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E7")}
+          e8Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E8")}
+          e9Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E9")}
         />
+        {adopted && (
+          <p className="text-sm text-muted-foreground">
+            Showing your adopted strategy, <span className="font-medium text-foreground">{adopted.name}</span>.{" "}
+            <Link href="/lab" className="underline underline-offset-4 hover:text-foreground">
+              Change it in the Strategy lab
+            </Link>
+            .
+          </p>
+        )}
       </div>
       {requested && requested !== current && (
         <Alert>
@@ -257,6 +273,8 @@ function Compare({
           {opts.on ? `on (±${opts.pts} pts)` : "off"} and E4 opening watch is{" "}
           {opts.watch > 0 ? `${opts.watch} min` : "off"}, E5 fair value gap is {opts.fvg ? "on" : "off"} and E6 wait after a
           failure is {opts.fw ? "on" : "off"} for all.
+          {(opts.trend || opts.emin !== null || opts.emax !== null || opts.maxn > 0) &&
+            ` Entry filters for all: ${optsLabel({ ...opts, on: false, watch: 0, fvg: false, fw: false })}.`}
         </CardDescription>
         <CardAction>
           <Button variant="outline" size="sm" asChild>
@@ -293,10 +311,7 @@ function MonthStrip({
           {monthLabel(month.month)}{" "}
           <span className="font-mono text-sm font-normal text-muted-foreground">
             · {ruleset}
-            {opts.on ? ` + ${nearMissLabel(opts)}` : ""}
-            {opts.watch > 0 ? ` + ${watchLabel(opts)}` : ""}
-            {opts.fvg ? ` + ${fvgLabel(opts)}` : ""}
-            {opts.fw ? ` + ${failWaitLabel(opts)}` : ""}
+            {optsLabel(opts) ? ` + ${optsLabel(opts)}` : ""}
           </span>
         </CardTitle>
         <CardDescription className="tabular-nums">

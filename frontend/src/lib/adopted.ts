@@ -1,0 +1,46 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+
+import { parseOpts, type StrategyOpts, strategyHref } from "./strategy-url";
+
+/** Cookie that holds the strategy adopted in the Strategy lab: the replay page opens with it. */
+export const ADOPTED_COOKIE = "trend_adopted";
+
+export type Adopted = { name: string; ruleset: string; opts: StrategyOpts };
+
+/** Cookie value: the strategy's name plus its replay-page query (`rules=v1&watch=90&...`). */
+export function encodeAdopted(name: string, ruleset: string, opts: StrategyOpts): string {
+  const query = strategyHref(null, ruleset, opts).split("?")[1] ?? "";
+  return JSON.stringify({ name: name.slice(0, 80), query });
+}
+
+export function decodeAdopted(value: string | undefined): Adopted | null {
+  if (!value) return null;
+  try {
+    const { name, query } = JSON.parse(value) as { name?: unknown; query?: unknown };
+    if (typeof name !== "string" || typeof query !== "string") return null;
+    const q = new URLSearchParams(query);
+    const ruleset = q.get("rules");
+    if (!ruleset) return null;
+    const get = (k: string) => q.get(k) ?? undefined;
+    const opts = parseOpts({
+      x5: get("x5"),
+      near: get("near"),
+      watch: get("watch"),
+      fvg: get("fvg"),
+      fw: get("fw"),
+      trend: get("trend"),
+      win: get("win"),
+      maxn: get("maxn"),
+    });
+    return { name, ruleset, opts };
+  } catch {
+    return null;
+  }
+}
+
+/** The adopted strategy, or null when none was adopted (the replay page then uses the defaults). */
+export async function getAdopted(): Promise<Adopted | null> {
+  return decodeAdopted((await cookies()).get(ADOPTED_COOKIE)?.value);
+}

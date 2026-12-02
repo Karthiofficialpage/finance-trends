@@ -9,12 +9,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { clampNearMiss, clampWatch, type StrategyOpts, strategyHref } from "@/lib/strategy-url";
+import {
+  clampNearMiss,
+  clampWatch,
+  parseWindow,
+  type StrategyOpts,
+  strategyHref,
+  windowParam,
+} from "@/lib/strategy-url";
 import {
   FVG_LOOKBACK,
   GRID,
@@ -35,9 +43,16 @@ type Props = {
   e4Rule?: Rule;
   e5Rule?: Rule;
   e6Rule?: Rule;
+  e7Rule?: Rule;
+  e8Rule?: Rule;
+  e9Rule?: Rule;
 };
 
-export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule }: Props) {
+/** E8 windows offered in the picker (pts past the level); the one in the URL is added when it is not listed. */
+const WINDOWS = ["", "15-20", "17-25", "17-30", "20-30"];
+const DAILY_LIMITS = [0, 1, 2, 3, 5];
+
+export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const go = (rs: string, n: StrategyOpts) => start(() => router.push(strategyHref(day, rs, n)));
@@ -178,6 +193,58 @@ export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5
           <span className="font-mono text-muted-foreground">E6</span> Wait after a failure
         </Label>
         <E6Info rule={e6Rule} opts={opts} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Switch
+          id="e7"
+          size="sm"
+          checked={opts.trend}
+          onCheckedChange={(trend) => go(current, { ...opts, trend })}
+          aria-label="E7 trend with the day"
+        />
+        <Label htmlFor="e7" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">E7</span> Trend with the day
+        </Label>
+        <RuleInfo id="E7" rule={e7Rule} state={opts.trend ? "On" : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="e8" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">E8</span> Entry window
+        </Label>
+        <NativeSelect
+          id="e8"
+          size="sm"
+          value={windowParam(opts)}
+          onChange={(e) => {
+            const [emin, emax] = parseWindow(e.target.value);
+            go(current, { ...opts, emin, emax });
+          }}
+        >
+          {[...new Set([...WINDOWS, windowParam(opts)])].map((w) => (
+            <NativeSelectOption key={w} value={w}>
+              {w ? `${w.replace("-", "–")} pts` : "Off"}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <RuleInfo id="E8" rule={e8Rule} state={windowParam(opts) ? `${windowParam(opts)} pts` : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="e9" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">E9</span> Trades a day
+        </Label>
+        <NativeSelect
+          id="e9"
+          size="sm"
+          value={String(opts.maxn)}
+          onChange={(e) => go(current, { ...opts, maxn: Number(e.target.value) })}
+        >
+          {[...new Set([...DAILY_LIMITS, opts.maxn])].sort((a, b) => a - b).map((n) => (
+            <NativeSelectOption key={n} value={String(n)}>
+              {n === 0 ? "No limit" : `At most ${n}`}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <RuleInfo id="E9" rule={e9Rule} state={opts.maxn > 0 ? `${opts.maxn} a day` : "Off"} />
       </div>
       {pending && <Spinner className="text-muted-foreground" />}
     </div>
@@ -408,6 +475,43 @@ function E6Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
             Open in rule book <ArrowRightIcon />
           </Link>
         </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Rule-book card for the strategy lab rules (E7-E9): the rule book's own words and the current state. */
+function RuleInfo({ id, rule, state }: { id: string; rule?: Rule; state: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label={`About rule ${id}`} className="text-muted-foreground">
+          <InfoIcon />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] gap-3 p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary" className="font-mono">
+            {id}
+          </Badge>
+          <span className="font-medium">{rule?.title ?? id}</span>
+          <Badge variant="outline">{state}</Badge>
+        </div>
+        {rule && <Section title="Rule">{rule.detail}</Section>}
+        {rule?.note && <Section title="Why">{rule.note}</Section>}
+        <Separator />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" className="w-fit" asChild>
+            <Link href={`/rules#${id}`}>
+              Open in rule book <ArrowRightIcon />
+            </Link>
+          </Button>
+          <Button variant="outline" size="sm" className="w-fit" asChild>
+            <Link href="/lab">
+              Compare in Strategy lab <ArrowRightIcon />
+            </Link>
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );

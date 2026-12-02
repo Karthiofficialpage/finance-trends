@@ -21,6 +21,12 @@ E6  (optional, off by default, any rule set) Wait after a failure: once a trade
     fails (X2), no entries (E1, R4) until price touches one of the two targets 50 pts away: for a grid
     trade the levels 50 pts above and below its broken level, for an R4 bet 50 pts above and below its
     entry. The X5 near-miss distance applies to that touch.
+E7  (optional, off by default, any rule set) Trend with the day: a grid entry (E1) goes UP only when its close
+    is above the session's first open (the 09:15 candle's open) and DOWN only when it is below.
+E8  (optional, off by default, any rule set) Entry window: a grid entry (E1) needs its close to be between
+    `entry_min` and `entry_max` pts past the level (either bound may be left off).
+E9  (optional, off by default, any rule set) Daily limit: after `max_trades` entries (E1 or R4) in a
+    session, no more entries that day.
 R1-R5 (v3) Resistance/support: repeated rejections past the same ±15 line; see `app.ml.zones`.
     R4 bets the other way at a zone's 3rd occurrence.
 X1  Right: a candle's low (DOWN) / high (UP) touches the target (next level 50 pts away; for R4 bets,
@@ -50,6 +56,8 @@ OPENING_WATCH = 30  # E4 default (API and UIs): minutes after the open with no e
 MAX_OPENING_WATCH = 180  # E4: the longest watch the API and UIs accept
 FVG_MIN_GAP = 3.0  # E5: the smallest gap that counts
 FVG_LOOKBACK = 2  # E5: the gap may be left by the entry candle or up to this many candles before it
+MAX_ENTRY_DISTANCE = 100.0  # E8: the largest window bound the API and UIs accept
+MAX_TRADES_PER_DAY = 20  # E9: the largest daily limit the API and UIs accept
 
 
 class Color(StrEnum):
@@ -101,6 +109,23 @@ RULESETS: dict[str, RuleSet] = {
     ),
 }
 DEFAULT_RULESET = "v1"
+
+
+@dataclass(frozen=True, slots=True)
+class EntryFilters:
+    """The optional E7-E9 entry filters, all off by default (see `run_day`)."""
+
+    trend: bool = False  # E7
+    entry_min: float | None = None  # E8
+    entry_max: float | None = None
+    max_trades: int = 0  # E9
+
+    @property
+    def active(self) -> bool:
+        return self.trend or self.entry_min is not None or self.entry_max is not None or self.max_trades > 0
+
+
+NO_FILTERS = EntryFilters()
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,6 +272,10 @@ def run_day(
     watch: int = 0,
     fvg: bool = False,
     fail_wait: bool = False,
+    trend: bool = False,
+    entry_min: float | None = None,
+    entry_max: float | None = None,
+    max_trades: int = 0,
 ) -> DayResult | None:
     """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted).
 
@@ -254,7 +283,9 @@ def run_day(
     `near_miss` is its distance in points. `watch` is the optional E4 opening watch in minutes
     (0 here = off; the API and UIs default to OPENING_WATCH). `fvg` switches the optional E5
     fair value gap entry filter (off by default). `fail_wait` switches the optional E6 wait after a
-    failed trade (off by default).
+    failed trade (off by default). `trend` switches E7 (grid entries only in the direction of price vs the
+    day's open), `entry_min`/`entry_max` set the E8 entry window in points past the level (None = no bound)
+    and `max_trades` the E9 daily limit (0 = no limit); all off by default.
     """
     rs = ruleset or RULESETS[DEFAULT_RULESET]
     tol = float(near_miss) if tolerance else 0.0
@@ -280,6 +311,9 @@ def run_day(
     watch_until = times[0] + pd.Timedelta(minutes=watch)  # E4: entries from this candle on
     watching = f"during the opening watch (first {watch:g} min)"
     retouch: tuple[float, float] | None = None  # E6: (below, above) targets to touch after a failure
+    day_open = float(o[0])  # E7
+    max_trades = int(max_trades)
+    entered = 0  # E9: entries so far today
 
     def close_trade(t: _Open, j: int, px: float, outcome: Outcome) -> None:
         trades.append(
@@ -373,6 +407,24 @@ def run_day(
                 skipped.append(Skip(sig[0], sig[1], times[i], float(c[i]), "E6", f"Signal {waiting}"))
             continue
 
+        if max_trades > 0 and entered >= max_trades:  # E9: observe only
+            limit = f"daily limit of {max_trades} trade{'s' if max_trades > 1 else ''} reached"
+            if third is not None:
+                z = third.zone
+                skipped.append(
+                    Skip(
+                        Side.DOWN if z.res else Side.UP,
+                        z.edge,
+                        times[i],
+                        float(c[i]),
+                        "E9",
+                        f"3rd {'resistance' if z.res else 'support'} occurrence, {limit}",
+                    )
+                )
+            if sig is not None:
+                skipped.append(Skip(sig[0], sig[1], times[i], float(c[i]), "E9", f"Signal, {limit}"))
+            continue
+
         if third is not None:  # R4
             z = third.zone
             bet_side = Side.DOWN if z.res else Side.UP
@@ -391,6 +443,7 @@ def run_day(
             else:
                 target = c[i] - GRID if z.res else c[i] + GRID
                 cur = _Open(bet_side, z.edge, target, i, "R4")
+                entered += 1
                 continue
 
         if sig is None:
@@ -412,6 +465,20 @@ def run_day(
                     "R3",
                     f"{what} zone {blocker.bottom:,.2f}-{blocker.top:,.2f} has 2 occurrences, "
                     "waiting for the 3rd",
+                )
+            )
+            continue
+
+        if trend and not (c[i] > day_open if side is Side.UP else c[i] < day_open):  # E7
+            skipped.append(
+                Skip(
+                    side,
+                    level,
+                    times[i],
+                    float(c[i]),
+                    "E7",
+                    f"{'UP' if side is Side.UP else 'DOWN'} against the day: close {c[i]:,.2f} is "
+                    f"{'not above' if side is Side.UP else 'not below'} the open {day_open:,.2f}",
                 )
             )
             continue
@@ -445,8 +512,24 @@ def run_day(
             )
             continue
 
+        if (entry_min is not None and dist < entry_min) or (entry_max is not None and dist > entry_max):  # E8
+            lo_txt = f"{entry_min:g}" if entry_min is not None else f"{TRIGGER:g}"
+            hi_txt = f"{entry_max:g}" if entry_max is not None else "any"
+            skipped.append(
+                Skip(
+                    side,
+                    level,
+                    times[i],
+                    float(c[i]),
+                    "E8",
+                    f"Closed {dist:.2f} pts past the level, outside the {lo_txt}-{hi_txt} entry window",
+                )
+            )
+            continue
+
         target = level - GRID if side is Side.DOWN else level + GRID
         cur = _Open(side, level, target, i, "E1")
+        entered += 1
 
     if cur is not None:  # X3
         close_trade(cur, n - 1, c[-1], Outcome.EOD)
@@ -476,11 +559,17 @@ def run(
     watch: int = 0,
     fvg: bool = False,
     fail_wait: bool = False,
+    trend: bool = False,
+    entry_min: float | None = None,
+    entry_max: float | None = None,
+    max_trades: int = 0,
 ) -> list[DayResult]:
     """Run every session in a multi-day 1-minute OHLC frame."""
     results = []
     for _, day in bars.groupby(pd.DatetimeIndex(bars.index).normalize()):
-        res = run_day(day, ruleset, tolerance, near_miss, watch, fvg, fail_wait)
+        res = run_day(
+            day, ruleset, tolerance, near_miss, watch, fvg, fail_wait, trend, entry_min, entry_max, max_trades
+        )
         if res is not None:
             results.append(res)
     return results

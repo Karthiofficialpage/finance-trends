@@ -1,13 +1,75 @@
-import { MAX_OPENING_WATCH, MAX_TARGET_TOLERANCE, OPENING_WATCH, TARGET_TOLERANCE } from "@/lib/trend-core/strategy";
+import {
+  type EntryFilters,
+  MAX_ENTRY_DISTANCE,
+  MAX_OPENING_WATCH,
+  MAX_TARGET_TOLERANCE,
+  MAX_TRADES_PER_DAY,
+  OPENING_WATCH,
+  TARGET_TOLERANCE,
+} from "@/lib/trend-core/strategy";
+import type { LabConfig } from "@/lib/types";
 
 /**
  * The optional rules that work with every rule set: X5 near-miss target (on/off switch plus its
  * distance in points), E4 opening watch (minutes after the open with no entries, 0 = off) and E5
- * fair value gap entry filter (off by default) and E6 wait after a failed trade (off by default).
+ * fair value gap entry filter (off by default) and E6 wait after a failed trade (off by default), plus the
+ * E7 trend with the day, E8 entry window (`emin`-`emax` pts past the level, null = no bound) and E9 daily
+ * limit (`maxn` entries, 0 = no limit), all off by default.
  */
-export type StrategyOpts = { on: boolean; pts: number; watch: number; fvg: boolean; fw: boolean };
+export type StrategyOpts = {
+  on: boolean;
+  pts: number;
+  watch: number;
+  fvg: boolean;
+  fw: boolean;
+  trend: boolean;
+  emin: number | null;
+  emax: number | null;
+  maxn: number;
+};
 
-export const DEFAULT_OPTS: StrategyOpts = { on: true, pts: TARGET_TOLERANCE, watch: OPENING_WATCH, fvg: false, fw: false };
+export const DEFAULT_OPTS: StrategyOpts = {
+  on: true,
+  pts: TARGET_TOLERANCE,
+  watch: OPENING_WATCH,
+  fvg: false,
+  fw: false,
+  trend: false,
+  emin: null,
+  emax: null,
+  maxn: 0,
+};
+
+/** The E7-E9 part of the options, as the strategy engine takes them. */
+export const filtersOf = (o: StrategyOpts): EntryFilters => ({
+  trend: o.trend,
+  entryMin: o.emin,
+  entryMax: o.emax,
+  maxTrades: o.maxn,
+});
+
+/** E8 bound: 0 to MAX_ENTRY_DISTANCE in 0.5-pt steps, or null (no bound) for blank / NaN. */
+export function clampEntry(pts: number | null): number | null {
+  if (pts === null || !Number.isFinite(pts)) return null;
+  return Math.min(MAX_ENTRY_DISTANCE, Math.max(0, Math.round(pts * 2) / 2));
+}
+
+/** E9 entries a day: whole numbers 0 (no limit) to MAX_TRADES_PER_DAY. */
+export function clampMaxTrades(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(MAX_TRADES_PER_DAY, Math.max(0, Math.round(n)));
+}
+
+/** "17-25", "17-" or "-25" -> [17, 25], [17, null], [null, 25]; anything else -> no window. */
+export function parseWindow(v: unknown): [number | null, number | null] {
+  if (typeof v !== "string" || !/^\d*\.?\d*-\d*\.?\d*$/.test(v)) return [null, null];
+  const [a, b] = v.split("-").map((x) => (x === "" ? null : clampEntry(Number(x))));
+  return a !== null && b !== null && a > b ? [null, null] : [a, b];
+}
+
+/** URL form of the E8 window, or "" when it is off. */
+export const windowParam = (o: Pick<StrategyOpts, "emin" | "emax">) =>
+  o.emin === null && o.emax === null ? "" : `${o.emin ?? ""}-${o.emax ?? ""}`;
 
 /** Clamp to the accepted range and to 0.25-pt steps; NaN falls back to the default. */
 export function clampNearMiss(pts: number): number {
@@ -23,18 +85,39 @@ export function clampWatch(min: number): number {
 
 const num = (v: unknown, fallback: number) => (typeof v === "string" && v.trim() !== "" ? Number(v) : fallback);
 
-/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on` and `fw=on` from the replay page URL. */
-export function parseOpts(x5: unknown, near: unknown, watch: unknown, fvg?: unknown, fw?: unknown): StrategyOpts {
+/** The replay page URL params this module reads and writes. */
+export type OptsParams = {
+  x5?: unknown;
+  near?: unknown;
+  watch?: unknown;
+  fvg?: unknown;
+  fw?: unknown;
+  trend?: unknown;
+  win?: unknown;
+  maxn?: unknown;
+};
+
+/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>` and `maxn=<n>`. */
+export function parseOpts(p: OptsParams): StrategyOpts {
+  const [emin, emax] = parseWindow(p.win);
   return {
-    on: x5 !== "off",
-    pts: clampNearMiss(num(near, TARGET_TOLERANCE)),
-    watch: clampWatch(num(watch, OPENING_WATCH)),
-    fvg: fvg === "on",
-    fw: fw === "on",
+    on: p.x5 !== "off",
+    pts: clampNearMiss(num(p.near, TARGET_TOLERANCE)),
+    watch: clampWatch(num(p.watch, OPENING_WATCH)),
+    fvg: p.fvg === "on",
+    fw: p.fw === "on",
+    trend: p.trend === "on",
+    emin,
+    emax,
+    maxn: clampMaxTrades(num(p.maxn, 0)),
   };
 }
 
-/** Replay page URL. Only values that differ from the defaults (X5 on at 2 pts, E4 30 min, E5 off, E6 off) go in the URL. */
+/** True when any option is set in the URL (otherwise the replay page uses the adopted strategy). */
+export const hasOptsParams = (p: OptsParams & { rules?: unknown }) =>
+  Object.values(p).some((v) => v !== undefined);
+
+/** Replay page URL. Only values that differ from the defaults (X5 on at 2 pts, E4 30 min, E5-E9 off) go in the URL. */
 export function strategyHref(day: string | null, ruleset: string, opts: StrategyOpts = DEFAULT_OPTS) {
   const q = new URLSearchParams();
   if (day) q.set("day", day);
@@ -44,6 +127,9 @@ export function strategyHref(day: string | null, ruleset: string, opts: Strategy
   if (opts.watch !== OPENING_WATCH) q.set("watch", String(opts.watch));
   if (opts.fvg) q.set("fvg", "on");
   if (opts.fw) q.set("fw", "on");
+  if (opts.trend) q.set("trend", "on");
+  if (windowParam(opts)) q.set("win", windowParam(opts));
+  if (opts.maxn > 0) q.set("maxn", String(opts.maxn));
   return `/strategy?${q}` as const;
 }
 
@@ -58,3 +144,38 @@ export const fvgLabel = (n: StrategyOpts) => (n.fvg ? "E5 FVG" : "");
 
 /** Short label, "E6 wait" (or "" when switched off). */
 export const failWaitLabel = (n: StrategyOpts) => (n.fw ? "E6 wait" : "");
+
+/** Short label, "E7 trend" (or "" when switched off). */
+export const trendLabel = (n: StrategyOpts) => (n.trend ? "E7 trend" : "");
+
+/** Short label, e.g. "E8 17-25" or "E8 ≥17" (or "" when switched off). */
+export const windowLabel = (n: StrategyOpts) =>
+  n.emin === null && n.emax === null
+    ? ""
+    : n.emax === null
+      ? `E8 ≥${n.emin}`
+      : n.emin === null
+        ? `E8 ≤${n.emax}`
+        : `E8 ${n.emin}-${n.emax}`;
+
+/** Short label, e.g. "E9 1/day" (or "" when switched off). */
+export const maxTradesLabel = (n: StrategyOpts) => (n.maxn > 0 ? `E9 ${n.maxn}/day` : "");
+
+/** Every active option's short label, e.g. "X5 ±2 + E4 30 min + E7 trend". */
+export const optsLabel = (n: StrategyOpts) =>
+  [nearMissLabel(n), watchLabel(n), fvgLabel(n), failWaitLabel(n), trendLabel(n), windowLabel(n), maxTradesLabel(n)]
+    .filter(Boolean)
+    .join(" + ");
+
+/** A strategy lab config as replay-page options. */
+export const labOpts = (c: LabConfig): StrategyOpts => ({
+  on: c.tolerance,
+  pts: c.tolerance ? c.near_miss : TARGET_TOLERANCE,
+  watch: c.watch,
+  fvg: c.fvg,
+  fw: c.fail_wait,
+  trend: c.trend,
+  emin: c.entry_min,
+  emax: c.entry_max,
+  maxn: c.max_trades,
+});

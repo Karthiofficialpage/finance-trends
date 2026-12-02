@@ -22,6 +22,7 @@ from app.services.bar_store import BarStore
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "extension" / "tests" / "fixtures"
 DATA = ROOT / "backend" / "data"
+NONE: tuple[bool, float | None, float | None, int] = (False, None, None, 0)  # E7-E9 off
 IST = 19800  # bar times are IST wall clock; the extension works in Unix seconds (UTC)
 
 
@@ -111,18 +112,22 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
         ],
         # "v1" = X5 near-miss rule on (default 2 pts), "v1/exact" = X5 off, "v1/near5" = X5 at 5 pts,
         # "v1/watch30" = E4 opening watch of 30 min (the others run without it),
-        # "v1/fvg" = E5 fair value gap entry filter on, "v1/failwait" = E6 wait after a failure on
-        # (the others run without them)
+        # "v1/fvg" = E5 fair value gap entry filter on, "v1/failwait" = E6 wait after a failure on,
+        # "v1/trend" = E7 trend with the day, "v1/window" = E8 entry window 17-25, "v1/max2" = E9 daily
+        # limit of 2 (the others run without them)
         "results": {
-            f"{rs}{suffix}": result_json(run_day(bars, RULESETS[rs], tol, near, watch, fvg, fw))
+            f"{rs}{suffix}": result_json(run_day(bars, RULESETS[rs], tol, near, watch, fvg, fw, *filters))
             for rs in RULESETS
-            for suffix, tol, near, watch, fvg, fw in (
-                ("", True, 2.0, 0, False, False),
-                ("/exact", False, 2.0, 0, False, False),
-                ("/near5", True, 5.0, 0, False, False),
-                ("/watch30", True, 2.0, 30, False, False),
-                ("/fvg", True, 2.0, 0, True, False),
-                ("/failwait", True, 2.0, 0, False, True),
+            for suffix, tol, near, watch, fvg, fw, filters in (
+                ("", True, 2.0, 0, False, False, NONE),
+                ("/exact", False, 2.0, 0, False, False, NONE),
+                ("/near5", True, 5.0, 0, False, False, NONE),
+                ("/watch30", True, 2.0, 30, False, False, NONE),
+                ("/fvg", True, 2.0, 0, True, False, NONE),
+                ("/failwait", True, 2.0, 0, False, True, NONE),
+                ("/trend", True, 2.0, 0, False, False, (True, None, None, 0)),
+                ("/window", True, 2.0, 0, False, False, (False, 17.0, 25.0, 0)),
+                ("/max2", True, 2.0, 0, False, False, (False, None, None, 2)),
             )
         },
     }
