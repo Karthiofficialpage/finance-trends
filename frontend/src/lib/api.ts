@@ -5,7 +5,16 @@ import { cacheLife, cacheTag } from "next/cache";
 import { env } from "./env";
 import { createLogger, isNextControlFlow } from "./logger";
 import type { StrategyOpts } from "./strategy-url";
-import type { DataStatus, DayDetail, DaysIndex, MonthSummary, RuleBook, SyncResult } from "./types";
+import type {
+  DataStatus,
+  DayDetail,
+  DaysIndex,
+  LabEvaluation,
+  LabResults,
+  MonthSummary,
+  RuleBook,
+  SyncResult,
+} from "./types";
 
 /** Cache tag on everything derived from the bars; the Data page expires it after adding data. */
 export const BARS_TAG = "bars";
@@ -78,11 +87,43 @@ export async function getDays(): Promise<DaysIndex> {
  * `engine` (from the rule book) is part of the cache key: changing the strategy code invalidates them.
  */
 /**
- * X5, E4, E5 and E6 query params. The X5 distance is left out when X5 is off so every "off" request shares
- * one cache entry.
+ * X5, E4-E9 query params. The X5 distance is left out when X5 is off so every "off" request shares
+ * one cache entry; unset E8 bounds are left out.
  */
 const x5Query = (n: StrategyOpts) =>
-  `${n.on ? `tolerance=true&near_miss=${n.pts}` : "tolerance=false"}&watch=${n.watch}&fvg=${n.fvg}&fail_wait=${n.fw}`;
+  `${n.on ? `tolerance=true&near_miss=${n.pts}` : "tolerance=false"}&watch=${n.watch}&fvg=${n.fvg}&fail_wait=${n.fw}` +
+  `&trend=${n.trend}&max_trades=${n.maxn}` +
+  (n.emin !== null ? `&entry_min=${n.emin}` : "") +
+  (n.emax !== null ? `&entry_max=${n.emax}` : "");
+
+/** Replaying a new option set over the whole history takes several seconds; the presets warm up at startup. */
+const LAB_TIMEOUT = 180_000;
+
+const labScope = (cost: number, since: string | null) => `cost=${cost}${since ? `&since=${since}` : ""}`;
+
+/** Every strategy lab preset, scored over the whole history (or from `since`). */
+export async function getLab(cost: number, since: string | null, engine: string): Promise<LabResults> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(BARS_TAG);
+  return request<LabResults>("GET", `/strategy/lab?${labScope(cost, since)}&v=${engine}`, {}, LAB_TIMEOUT);
+}
+
+/** Any option set, scored like the presets. */
+export async function evaluateLab(
+  ruleset: string,
+  opts: StrategyOpts,
+  cost: number,
+  since: string | null,
+  engine: string,
+): Promise<LabEvaluation> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(BARS_TAG);
+  const q = `ruleset=${encodeURIComponent(ruleset)}&${x5Query(opts)}&${labScope(cost, since)}&v=${engine}`;
+  return request<LabEvaluation>("GET", `/strategy/lab/evaluate?${q}`, {}, LAB_TIMEOUT);
+}
+
 
 export async function getDay(day: string, ruleset: string, opts: StrategyOpts, engine: string): Promise<DayDetail> {
   "use cache";

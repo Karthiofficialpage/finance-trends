@@ -179,3 +179,47 @@ def test_rules_endpoint_has_fail_wait() -> None:
     ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
     assert ids["E6"]["optional"] is True
     assert ids["E6"]["rulesets"] == ["v1", "v2", "v3"]
+
+
+def test_entry_filters_are_off_by_default_and_echoed(client: TestClient) -> None:
+    body = client.get("/api/v1/strategy/days/2026-11-02?watch=0").json()
+    r = body["rules"]
+    assert (r["trend"], r["entry_min"], r["entry_max"], r["max_trades"]) == (False, None, None, 0)
+    q = "watch=0&trend=true&entry_min=17&entry_max=25&max_trades=1"
+    on = client.get(f"/api/v1/strategy/days/2026-11-02?{q}").json()
+    assert (on["rules"]["trend"], on["rules"]["entry_min"], on["rules"]["max_trades"]) == (True, 17, 1)
+    # the DOWN entry closed 16 pts past the level: outside 17-25
+    assert on["trades"] == [] and [s["rule"] for s in on["skipped"]] == ["E8"]
+    month = client.get(f"/api/v1/strategy/months/2026-11?{q}").json()
+    assert month["trend"] is True and month["entry_max"] == 25
+
+
+def test_entry_window_must_be_in_order(client: TestClient) -> None:
+    res = client.get("/api/v1/strategy/days/2026-11-02?entry_min=25&entry_max=17")
+    assert res.status_code == 422
+
+
+def test_lab_lists_every_preset(client: TestClient) -> None:
+    body = client.get("/api/v1/strategy/lab?cost=0").json()
+    assert body["first"] == "2026-11-02" and body["cost"] == 0
+    ids = [p["id"] for p in body["presets"]]
+    assert ids[0] == "current" and "one-a-day" in ids
+    current = body["presets"][0]
+    assert current["config"]["watch"] == 30 and current["metrics"]["sessions"] == 2
+
+
+def test_lab_evaluates_any_options(client: TestClient) -> None:
+    body = client.get("/api/v1/strategy/lab/evaluate?ruleset=v1&watch=0&cost=1").json()
+    m = body["metrics"]
+    # DOWN at 90 touches 40: booked at the X5 limit, 42 (74 - 42 = 32), minus 1 pt cost
+    assert (m["trades"], m["net_points"], m["win_rate"]) == (1, 31.0, 100.0)
+    assert m["equity"] == [{"month": "2026-11", "points": 31.0}]
+    assert body["config"]["near_miss"] == 2 and body["config"]["max_trades"] == 0
+
+
+def test_rules_endpoint_has_the_entry_filters() -> None:
+    with TestClient(app) as c:
+        body = c.get("/api/v1/strategy/rules").json()
+    ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
+    for rid in ("E7", "E8", "E9"):
+        assert ids[rid]["optional"] is True and ids[rid]["rulesets"] == ["v1", "v2", "v3"]

@@ -15,11 +15,13 @@ from app.ml.rulebook import RULEBOOK
 from app.ml.strategy import (
     DEFAULT_RULESET,
     GRID,
+    NO_FILTERS,
     OPENING_WATCH,
     RULESETS,
     TARGET_TOLERANCE,
     TRIGGER,
     DayResult,
+    EntryFilters,
     Outcome,
 )
 from app.schemas.strategy import (
@@ -27,6 +29,12 @@ from app.schemas.strategy import (
     CategoryOut,
     DayDetail,
     DaySummary,
+    EquityPoint,
+    LabConfigOut,
+    LabEvalOut,
+    LabMetricsOut,
+    LabOut,
+    LabPresetOut,
     MonthSummary,
     RuleBookOut,
     RuleOut,
@@ -34,14 +42,42 @@ from app.schemas.strategy import (
     SkipOut,
     StrategyRules,
     TradeOut,
+    YearPoints,
     ZoneOccurrenceOut,
     ZoneOut,
 )
 from app.services.bar_store import BarStore
+from app.services.lab import PRESETS, Lab, LabConfig, Metrics, config_dict
 
 
 def _epoch(t: pd.Timestamp) -> int:
     return int(t.value // 1_000_000_000)
+
+
+def _result(
+    store: BarStore,
+    d: date,
+    ruleset: str,
+    tolerance: bool,
+    near_miss: float,
+    watch: int,
+    fvg: bool,
+    fail_wait: bool,
+    f: EntryFilters,
+) -> DayResult | None:
+    return store.result(
+        d,
+        ruleset,
+        tolerance,
+        near_miss,
+        watch,
+        fvg,
+        fail_wait,
+        f.trend,
+        f.entry_min,
+        f.entry_max,
+        f.max_trades,
+    )
 
 
 def summarize(d: date, res: DayResult | None) -> DaySummary:
@@ -72,9 +108,10 @@ def day_detail(
     watch: int = OPENING_WATCH,
     fvg: bool = False,
     fail_wait: bool = False,
+    filters: EntryFilters = NO_FILTERS,
 ) -> DayDetail:
     bars = store.bars(d)
-    res = store.result(d, ruleset, tolerance, near_miss, watch, fvg, fail_wait)
+    res = _result(store, d, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters)
     prev_d, next_d = store.neighbours(d)
 
     levels: list[float] = []
@@ -144,6 +181,10 @@ def day_detail(
             opening_watch=watch,
             fair_value_gap=fvg,
             fail_wait=fail_wait,
+            trend=filters.trend,
+            entry_min=filters.entry_min,
+            entry_max=filters.entry_max,
+            max_trades=filters.max_trades,
         ),
         levels=levels,
         bars=[
@@ -167,9 +208,10 @@ def month_summary(
     watch: int = OPENING_WATCH,
     fvg: bool = False,
     fail_wait: bool = False,
+    filters: EntryFilters = NO_FILTERS,
 ) -> MonthSummary:
     days = [
-        summarize(d, store.result(d, ruleset, tolerance, near_miss, watch, fvg, fail_wait))
+        summarize(d, _result(store, d, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters))
         for d in store.days
         if f"{d:%Y-%m}" == month
     ]
@@ -180,6 +222,10 @@ def month_summary(
         opening_watch=watch,
         fair_value_gap=fvg,
         fail_wait=fail_wait,
+        trend=filters.trend,
+        entry_min=filters.entry_min,
+        entry_max=filters.entry_max,
+        max_trades=filters.max_trades,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),
@@ -233,4 +279,45 @@ def rulebook() -> RuleBookOut:
             )
             for c in RULEBOOK
         ],
+    )
+
+
+def _metrics_out(m: Metrics) -> LabMetricsOut:
+    return LabMetricsOut(
+        **{k: getattr(m, k) for k in LabMetricsOut.model_fields if k not in ("equity", "by_year")},
+        equity=[EquityPoint(month=mo, points=p) for mo, p in m.equity],
+        by_year=[YearPoints(year=y, points=p) for y, p in m.by_year],
+    )
+
+
+def lab_presets(lab: Lab, cost: float, since: date | None) -> LabOut:
+    for p in PRESETS:  # queue them all first, so the slow ones replay back to back
+        lab.submit(p.config)
+    days = lab.store.days
+    return LabOut(
+        engine=engine_version(),
+        cost=cost,
+        since=since,
+        first=days[0] if days else None,
+        last=days[-1] if days else None,
+        presets=[
+            LabPresetOut(
+                id=p.id,
+                name=p.name,
+                summary=p.summary,
+                tag=p.tag,
+                config=LabConfigOut.model_validate(config_dict(p.config)),
+                metrics=_metrics_out(lab.evaluate(p.config, cost, since)),
+            )
+            for p in PRESETS
+        ],
+    )
+
+
+def lab_evaluate(lab: Lab, config: LabConfig, cost: float, since: date | None) -> LabEvalOut:
+    return LabEvalOut(
+        cost=cost,
+        since=since,
+        config=LabConfigOut.model_validate(config_dict(config)),
+        metrics=_metrics_out(lab.evaluate(config, cost, since)),
     )

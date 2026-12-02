@@ -10,8 +10,10 @@ from app.ml.strategy import (
     FVG_LOOKBACK,
     FVG_MIN_GAP,
     GRID,
+    MAX_ENTRY_DISTANCE,
     MAX_OPENING_WATCH,
     MAX_TARGET_TOLERANCE,
+    MAX_TRADES_PER_DAY,
     OPENING_WATCH,
     RULESETS,
     TARGET_TOLERANCE,
@@ -144,6 +146,39 @@ RULEBOOK: tuple[Category, ...] = (
                 note="Optional and off by default. Works with every rule set; switch it on next to the rule-set picker "
                 "in the replay page or in the extension popup. Backtest 2015-2026: it raises the win rate slightly but "
                 "skips mostly winners, turning v1 and v2 from a gain into a loss.",
+                optional=True,
+            ),
+            Rule(
+                "E7",
+                "Trend with the day",
+                "A grid entry (E1) goes UP only when its close is above the session's first open (the 09:15 "
+                "candle's open), and DOWN only when its close is below it. Breakouts against the day's direction "
+                "are skipped.",
+                "2026-12-02",
+                note="Optional and off by default. Works with every rule set; switch it on in the Strategy lab or "
+                "next to the rule-set picker in the replay page. Backtest 2015-2026 (v1, E4 30 min): it cuts the "
+                "trades by about a third and more than doubles the points per trade.",
+                optional=True,
+            ),
+            Rule(
+                "E8",
+                "Entry window",
+                f"A grid entry (E1) is taken only when its close is inside a window of points past the level, for "
+                f"example 17 to 25 (bounds up to {MAX_ENTRY_DISTANCE:g} pts). Closes that only just cross the "
+                f"{TRIGGER:g}-point line, or that ran too far at once, are skipped.",
+                "2026-12-02",
+                note="Optional and off by default. Works with every rule set and on top of E2. Backtest 2015-2026: "
+                "closes 15-17 and over 25 pts past the level do worst, so 17-25 keeps the better entries.",
+                optional=True,
+            ),
+            Rule(
+                "E9",
+                "Daily limit",
+                f"After a set number of entries (E1 or R4) in a session, from 1 to {MAX_TRADES_PER_DAY}, no more "
+                "entries that day. Later signals and 3rd-occurrence bets are skipped.",
+                "2026-12-02",
+                note="Optional and off by default. Works with every rule set. One trade a day keeps only the first "
+                "setup, which on the filtered rule sets is usually the best one.",
                 optional=True,
             ),
         ),

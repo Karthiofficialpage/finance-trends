@@ -12,6 +12,8 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger, log_requests
 from app.services.bar_store import BarStore
 from app.services.data_sync import DataSync
+from app.services.lab import Lab
+from app.services.strategy_view import engine_version
 
 logger = get_logger(__name__)
 
@@ -21,12 +23,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    app.state.bars = BarStore.from_dir(settings.data_dir)
+    lab_cache = settings.artifacts_dir if settings.lab_cache else None
 
-    def reload_bars() -> None:
-        app.state.bars = BarStore.from_dir(settings.data_dir)
+    def load_bars() -> None:
+        old: BarStore | None = getattr(app.state, "bars", None)
+        app.state.bars = store = BarStore.from_dir(settings.data_dir)
+        if old is not None:
+            Lab.close_for(old)  # its replays are for the old data
+        if settings.lab_warm and store.days:
+            Lab.for_store(store, lab_cache, engine_version()).warm()
 
-    app.state.sync = sync = DataSync(settings, on_change=reload_bars)
+    load_bars()
+
+    app.state.sync = sync = DataSync(settings, on_change=load_bars)
     auto = asyncio.create_task(sync.auto_loop()) if settings.auto_sync else None
     logger.info(
         "Starting %s v%s (%s)",

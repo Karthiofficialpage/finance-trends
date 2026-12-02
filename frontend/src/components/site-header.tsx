@@ -12,9 +12,12 @@ export function SiteHeader() {
           <ChartCandlestickIcon className="size-5" />
           Trend
         </Link>
-        <nav className="flex items-center gap-1 text-sm">
+        <nav className="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 text-sm [scrollbar-width:none]">
           <Button variant="ghost" size="sm" asChild>
             <Link href="/strategy">Strategy replay</Link>
+          </Button>
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/lab">Strategy lab</Link>
           </Button>
           <Button variant="ghost" size="sm" asChild>
             <Link href="/rules">Rule book</Link>
@@ -23,7 +26,7 @@ export function SiteHeader() {
             <Link href="/data">Data</Link>
           </Button>
         </nav>
-        <div className="ml-auto">
+        <div className="ml-auto shrink-0">
           <ModeToggle />
         </div>
       </div>

@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     auto_sync: bool = True  # pull new 1-minute bars on startup (if behind) and every weekday after the close
     auto_sync_time: str = "15:45"  # IST, HH:MM
 
+    # Strategy lab
+    lab_warm: bool = True  # replay the lab presets in the background at startup
+    lab_cache: bool = True  # keep replayed lab trades in artifacts/lab/ between restarts
+
     @property
     def source_path(self) -> Path:
         if self.source_csv:

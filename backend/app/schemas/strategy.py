@@ -76,6 +76,10 @@ class StrategyRules(BaseModel):
     opening_watch: int = 0  # E4: minutes after the open with no entries, 0 = off
     fair_value_gap: bool = False  # E5: entries need a fair value gap in their direction
     fail_wait: bool = False  # E6: after a failed trade, wait for a target 50 pts away to be touched
+    trend: bool = False  # E7: grid entries only in the direction of price vs the day's open
+    entry_min: float | None = None  # E8: entry window, pts past the level (None = no bound)
+    entry_max: float | None = None
+    max_trades: int = 0  # E9: entries a day, 0 = no limit
 
 
 class RuleSetOut(BaseModel):
@@ -118,6 +122,10 @@ class MonthSummary(BaseModel):
     opening_watch: int = 0  # E4: minutes after the open with no entries, 0 = off
     fair_value_gap: bool = False  # E5: entries need a fair value gap in their direction
     fail_wait: bool = False  # E6: after a failed trade, wait for a target 50 pts away to be touched
+    trend: bool = False  # E7
+    entry_min: float | None = None  # E8
+    entry_max: float | None = None
+    max_trades: int = 0  # E9
     month: str
     days: list[DaySummary]
     trades: int
@@ -150,3 +158,70 @@ class RuleBookOut(BaseModel):
     default_ruleset: str
     rulesets: list[RuleSetOut]
     categories: list[CategoryOut]
+
+
+class LabConfigOut(BaseModel):
+    ruleset: str
+    tolerance: bool
+    near_miss: float  # X5 distance, 0 when X5 is off
+    watch: int
+    fvg: bool
+    fail_wait: bool
+    trend: bool
+    entry_min: float | None
+    entry_max: float | None
+    max_trades: int
+
+
+class EquityPoint(BaseModel):
+    month: str  # YYYY-MM
+    points: float  # cumulative, after costs
+
+
+class YearPoints(BaseModel):
+    year: int
+    points: float
+
+
+class LabMetricsOut(BaseModel):
+    sessions: int
+    trades: int
+    trades_per_day: float
+    active_days: float  # % of sessions with a trade
+    win_rate: float  # % of trades that made money after costs
+    avg_win: float
+    avg_loss: float
+    per_trade: float
+    net_points: float
+    green_days: float  # % of days with trades that ended up
+    green_months: float
+    years_up: int
+    years: int
+    max_drawdown: float
+    equity: list[EquityPoint]
+    by_year: list[YearPoints]
+
+
+class LabPresetOut(BaseModel):
+    id: str
+    name: str
+    summary: str
+    tag: str  # baseline, recommended, alternative, caution
+    config: LabConfigOut
+    metrics: LabMetricsOut
+
+
+class LabOut(BaseModel):
+    engine: str
+    cost: float  # points charged per trade
+    since: date | None
+    first: date | None  # first and last session in the data
+    last: date | None
+    presets: list[LabPresetOut]
+
+
+class LabEvalOut(BaseModel):
+    cost: float
+    since: date | None
+    config: LabConfigOut
+    metrics: LabMetricsOut
