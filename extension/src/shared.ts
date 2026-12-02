@@ -13,6 +13,7 @@ export type Layers = {
   trades: boolean; // entries, exits, targets
   skips: boolean; // signals that were not taken
   zones: boolean; // v3 resistance / support boxes
+  fvg: boolean; // E5 fair value gap boxes (follows the E5 switch, can be toggled on its own)
   labels: boolean; // text on the chart
 };
 
@@ -44,7 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nearMiss: TARGET_TOLERANCE,
   openingWatch: OPENING_WATCH,
   fairValueGap: false,
-  layers: { levels: true, trades: true, skips: true, zones: true, labels: true },
+  layers: { levels: true, trades: true, skips: true, zones: true, fvg: false, labels: true },
   panel: true,
   alerts: { enabled: true, notify: true, sound: true, start: false, skips: false, zones: false },
 };

@@ -66,7 +66,12 @@ function bindToggles() {
   };
   renderE5();
   fvg.addEventListener("change", () =>
-    void save({ fairValueGap: fvg.checked }).then(() => (renderE5(), refreshStatus())),
+    // the gap boxes follow the E5 switch (they can still be toggled on their own under "Show on chart")
+    void save({ fairValueGap: fvg.checked, layers: { ...settings.layers, fvg: fvg.checked } }).then(() => {
+      renderE5();
+      $<HTMLInputElement>('input[data-layer="fvg"]').checked = settings.layers.fvg;
+      refreshStatus();
+    }),
   );
   for (const id of ["x5", "e4", "e5"]) {
     const infoToggle = $<HTMLButtonElement>(`#${id}-info-toggle`);

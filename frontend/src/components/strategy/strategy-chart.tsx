@@ -14,6 +14,7 @@ import { useEffect, useRef } from "react";
 
 import { price } from "@/lib/format";
 import type { OpenTrade } from "@/lib/replay";
+import { fairValueGaps } from "@/lib/trend-core/fvg";
 import type { DayDetail, Skip, Zone } from "@/lib/types";
 
 import { type Layers, type Palette, StrategyOverlay } from "./overlay";
@@ -124,10 +125,11 @@ export function StrategyChart({ detail, open = null, skips, zones, selected, sel
       trades: [],
       skips: [],
       zones: [],
+      gaps: [],
       selectedSkip: null,
       openTimes: null,
       selected: null,
-      layers: { zones: true, paths: true, labels: true, skips: true, sr: true },
+      layers: { zones: true, paths: true, labels: true, skips: true, sr: true, fvg: false },
       colors: c,
     });
     s.attachPrimitive(ov);
@@ -219,6 +221,12 @@ export function StrategyChart({ detail, open = null, skips, zones, selected, sel
       levels: detail.levels,
       trigger: detail.rules.trigger,
       trades: detail.trades,
+      gaps: fairValueGaps(
+        b,
+        detail.rules.fair_value_gap
+          ? detail.trades.filter((t) => t.rule === "E1").map((t) => ({ time: t.entry_time, side: t.side }))
+          : [],
+      ),
       openTimes: b.length >= 2 ? [b[0].time, b[1].time] : null,
     });
     if (newDay) {
