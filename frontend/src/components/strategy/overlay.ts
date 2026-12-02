@@ -280,7 +280,7 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         if (layers.labels) {
           const off = t.side === "up" ? -1 : 1; // label beyond the dot, away from the level
           const sign = t.side === "up" ? "+" : "−";
-          const tag = t.rule !== "E1" ? t.rule : `${sign}${t.trigger_distance.toFixed(2)}`; // R4/B3 bets: no trigger distance
+          const tag = t.rule !== "E1" ? t.rule : `${sign}${t.trigger_distance.toFixed(2)}`; // R4 bets: no trigger distance
           pill(ctx, placed, `#${i + 1} ${tag}`, xe, ye, off, c.fg, c.panel, col);
         }
         ctx.globalAlpha = 1;

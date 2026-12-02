@@ -85,12 +85,11 @@ def test_rules_endpoint() -> None:
         body = c.get("/api/v1/strategy/rules").json()
     assert body["default_ruleset"] == "v1"
     ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
-    assert ids["E2"]["rulesets"] == ["v2", "v3", "v4"]
+    assert ids["E2"]["rulesets"] == ["v2", "v3"]
     assert ids["X5"]["optional"] is True
-    assert ids["X5"]["rulesets"] == ["v1", "v2", "v3", "v4"]
+    assert ids["X5"]["rulesets"] == ["v1", "v2", "v3"]
     assert ids["R4"]["rulesets"] == ["v3"]
-    assert set(ids["E1"]["rulesets"]) == {"v1", "v2", "v3", "v4"}
-    assert ids["B3"]["rulesets"] == ["v4"]
+    assert set(ids["E1"]["rulesets"]) == {"v1", "v2", "v3"}
 
 
 def test_ruleset_param(client: TestClient) -> None:
@@ -144,4 +143,4 @@ def test_rules_endpoint_has_opening_watch() -> None:
         body = c.get("/api/v1/strategy/rules").json()
     ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
     assert ids["E4"]["optional"] is True
-    assert ids["E4"]["rulesets"] == ["v1", "v2", "v3", "v4"]
+    assert ids["E4"]["rulesets"] == ["v1", "v2", "v3"]

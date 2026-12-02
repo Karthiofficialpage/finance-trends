@@ -26,7 +26,7 @@ class TradeOut(BaseModel):
     outcome: Outcome
     points: float
     minutes: int
-    rule: str  # E1 grid entry, R4 third-occurrence bet, B3 3rd near-touch in the band
+    rule: str  # E1 grid entry, R4 third-occurrence bet
 
 
 class SkipOut(BaseModel):
