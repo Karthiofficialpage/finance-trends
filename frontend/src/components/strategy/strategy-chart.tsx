@@ -190,7 +190,7 @@ export function StrategyChart({ detail, open = null, skips, zones, selected, sel
     anchorRef.current = detail.anchor;
     // Replay adds one candle at a time: append it (the chart scrolls like a live feed) instead of
     // reloading the day, which would reset the zoom. Anything else is a full reload.
-    const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}`;
+    const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}`;
     const prev = loaded.current;
     const bars = detail.bars;
     const appended =

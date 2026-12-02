@@ -7,6 +7,8 @@ add/modify it here, implement it there, and add a new RuleSet so old and new can
 from dataclasses import dataclass
 
 from app.ml.strategy import (
+    FVG_LOOKBACK,
+    FVG_MIN_GAP,
     GRID,
     MAX_OPENING_WATCH,
     MAX_TARGET_TOLERANCE,
@@ -116,6 +118,19 @@ RULEBOOK: tuple[Category, ...] = (
                 "2026-11-30",
                 note="Optional and on by default. Works with every rule set: set the minutes (0 switches it off) "
                 "next to the rule-set picker in the replay page or in the extension popup.",
+                optional=True,
+            ),
+            Rule(
+                "E5",
+                "Fair value gap",
+                f"A grid entry (E1) is taken only if the entry candle or one of the {FVG_LOOKBACK} before it leaves a "
+                "fair value gap in the trade's direction: for UP, that candle's low is at least "
+                f"{FVG_MIN_GAP:g} pts above the high two candles earlier (a gap price jumped over); for DOWN, its high "
+                f"is at least {FVG_MIN_GAP:g} pts below the low two candles earlier. Breakouts without that push are skipped.",
+                "2026-12-01",
+                note="Optional and off by default. Works with every rule set; switch it on next to the rule-set picker "
+                "in the replay page or in the extension popup. Backtest 2015-2026: on v1 and v2 it halves the trades and "
+                "doubles the points per trade (about 0.35 to 0.74); on v3 it lowers the win rate.",
                 optional=True,
             ),
         ),

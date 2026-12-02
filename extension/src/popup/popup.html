@@ -104,6 +104,26 @@
           <li>Every rule set (v1-v3).</li>
         </ul>
       </div>
+      <div class="x5">
+        <label><input type="checkbox" id="fvg" /> E5 fair value gap</label>
+        <button type="button" class="info" id="e5-info-toggle" aria-expanded="false" aria-controls="e5-info"
+          aria-label="About rule E5" title="About rule E5">i</button>
+      </div>
+      <div class="rulebook" id="e5-info" hidden>
+        <p><b>E5 · Fair value gap</b> <span class="tag" id="e5-state"></span></p>
+        <h3>Rule</h3>
+        <p>A grid entry is taken only if the entry candle or one of the 2 before it leaves a gap in the trade's
+          direction. UP: its low is 3+ pts above the high two candles earlier. DOWN: its high is 3+ pts below the
+          low two candles earlier.</p>
+        <h3>Why</h3>
+        <p>On 2015-2026 backtests it halved the trades and doubled the points per trade in v1 and v2. In v3 it
+          lowered the win rate, so leave it off there.</p>
+        <h3>Where it is applied</h3>
+        <ul>
+          <li>Grid entries (E1) only; skipped ones show as E5. R4 bets and exits are not affected.</li>
+          <li>Every rule set (v1-v3). Off by default.</li>
+        </ul>
+      </div>
     </section>
     <section>
       <h2>Show on chart</h2>

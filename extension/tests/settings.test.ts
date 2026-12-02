@@ -15,6 +15,17 @@ describe("X5 near-miss setting", () => {
   });
 });
 
+describe("E5 fair value gap setting", () => {
+  it("is off for old saved settings and keeps a saved choice", () => {
+    expect(normalizeSettings({ targetTolerance: true }).fairValueGap).toBe(false);
+    expect(normalizeSettings({ fairValueGap: true }).fairValueGap).toBe(true);
+    expect(normalizeSettings({ fairValueGap: "yes" }).fairValueGap).toBe(false);
+  });
+  it("labels the rule set", () => {
+    expect(optsSuffix({ targetTolerance: false, nearMiss: 2, openingWatch: 0, fairValueGap: true })).toBe(" + E5 FVG");
+  });
+});
+
 describe("E4 opening watch setting", () => {
   it("defaults to 30 min for old saved settings", () => {
     expect(normalizeSettings({ targetTolerance: true }).openingWatch).toBe(30);

@@ -59,7 +59,7 @@ export type DayDetail = {
   anchor: number | null;
   anchor_source: string | null;
   note: string | null;
-  rules: { grid: number; trigger: number; max_trigger_distance: number | null; target_tolerance: number; opening_watch: number }; // target_tolerance: X5 distance, 0 when off; opening_watch: E4 minutes, 0 when off
+  rules: { grid: number; trigger: number; max_trigger_distance: number | null; target_tolerance: number; opening_watch: number; fair_value_gap: boolean }; // target_tolerance: X5 distance, 0 when off; opening_watch: E4 minutes, 0 when off; fair_value_gap: E5 on/off
   levels: number[];
   bars: Bar[];
   trades: Trade[];
@@ -76,6 +76,7 @@ export type MonthSummary = {
   tolerance: boolean;
   target_tolerance: number; // X5 distance in points, 0 when off
   opening_watch: number; // E4 minutes after the open with no entries, 0 when off
+  fair_value_gap: boolean; // E5 fair value gap entry filter
   month: string;
   days: DaySummary[];
   trades: number;

@@ -138,6 +138,24 @@ def test_opening_watch(client: TestClient) -> None:
     assert client.get("/api/v1/strategy/days/2026-11-02?watch=181").status_code == 422
 
 
+def test_fair_value_gap(client: TestClient) -> None:
+    # E5 off by default; on, the 09:17 DOWN entry stands because it leaves a bearish gap
+    body = client.get("/api/v1/strategy/days/2026-11-02?watch=0").json()
+    assert body["rules"]["fair_value_gap"] is False
+    on = client.get("/api/v1/strategy/days/2026-11-02?watch=0&fvg=true").json()
+    assert on["rules"]["fair_value_gap"] is True and len(on["trades"]) == 1
+    month = client.get("/api/v1/strategy/months/2026-11?watch=0&fvg=true").json()
+    assert month["fair_value_gap"] is True
+
+
+def test_rules_endpoint_has_fair_value_gap() -> None:
+    with TestClient(app) as c:
+        body = c.get("/api/v1/strategy/rules").json()
+    ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
+    assert ids["E5"]["optional"] is True
+    assert ids["E5"]["rulesets"] == ["v1", "v2", "v3"]
+
+
 def test_rules_endpoint_has_opening_watch() -> None:
     with TestClient(app) as c:
         body = c.get("/api/v1/strategy/rules").json()

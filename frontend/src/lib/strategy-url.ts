@@ -2,11 +2,12 @@ import { MAX_OPENING_WATCH, MAX_TARGET_TOLERANCE, OPENING_WATCH, TARGET_TOLERANC
 
 /**
  * The optional rules that work with every rule set: X5 near-miss target (on/off switch plus its
- * distance in points) and E4 opening watch (minutes after the open with no entries, 0 = off).
+ * distance in points), E4 opening watch (minutes after the open with no entries, 0 = off) and E5
+ * fair value gap entry filter (off by default).
  */
-export type StrategyOpts = { on: boolean; pts: number; watch: number };
+export type StrategyOpts = { on: boolean; pts: number; watch: number; fvg: boolean };
 
-export const DEFAULT_OPTS: StrategyOpts = { on: true, pts: TARGET_TOLERANCE, watch: OPENING_WATCH };
+export const DEFAULT_OPTS: StrategyOpts = { on: true, pts: TARGET_TOLERANCE, watch: OPENING_WATCH, fvg: false };
 
 /** Clamp to the accepted range and to 0.25-pt steps; NaN falls back to the default. */
 export function clampNearMiss(pts: number): number {
@@ -22,16 +23,17 @@ export function clampWatch(min: number): number {
 
 const num = (v: unknown, fallback: number) => (typeof v === "string" && v.trim() !== "" ? Number(v) : fallback);
 
-/** Reads `x5=off`, `near=<pts>` and `watch=<min>` from the replay page URL. */
-export function parseOpts(x5: unknown, near: unknown, watch: unknown): StrategyOpts {
+/** Reads `x5=off`, `near=<pts>`, `watch=<min>` and `fvg=on` from the replay page URL. */
+export function parseOpts(x5: unknown, near: unknown, watch: unknown, fvg?: unknown): StrategyOpts {
   return {
     on: x5 !== "off",
     pts: clampNearMiss(num(near, TARGET_TOLERANCE)),
     watch: clampWatch(num(watch, OPENING_WATCH)),
+    fvg: fvg === "on",
   };
 }
 
-/** Replay page URL. Only values that differ from the defaults (X5 on at 2 pts, E4 30 min) go in the URL. */
+/** Replay page URL. Only values that differ from the defaults (X5 on at 2 pts, E4 30 min, E5 off) go in the URL. */
 export function strategyHref(day: string | null, ruleset: string, opts: StrategyOpts = DEFAULT_OPTS) {
   const q = new URLSearchParams();
   if (day) q.set("day", day);
@@ -39,6 +41,7 @@ export function strategyHref(day: string | null, ruleset: string, opts: Strategy
   if (!opts.on) q.set("x5", "off");
   if (opts.pts !== TARGET_TOLERANCE) q.set("near", String(opts.pts));
   if (opts.watch !== OPENING_WATCH) q.set("watch", String(opts.watch));
+  if (opts.fvg) q.set("fvg", "on");
   return `/strategy?${q}` as const;
 }
 
@@ -47,3 +50,6 @@ export const nearMissLabel = (n: StrategyOpts) => (n.on ? `X5 ±${n.pts}` : "");
 
 /** Short label, e.g. "E4 30 min" (or "" when switched off). */
 export const watchLabel = (n: StrategyOpts) => (n.watch > 0 ? `E4 ${n.watch} min` : "");
+
+/** Short label, "E5 FVG" (or "" when switched off). */
+export const fvgLabel = (n: StrategyOpts) => (n.fvg ? "E5 FVG" : "");

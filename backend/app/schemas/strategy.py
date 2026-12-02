@@ -74,6 +74,7 @@ class StrategyRules(BaseModel):
     max_trigger_distance: float | None
     target_tolerance: float  # X5 near-miss distance in points: 0 when switched off
     opening_watch: int = 0  # E4: minutes after the open with no entries, 0 = off
+    fair_value_gap: bool = False  # E5: entries need a fair value gap in their direction
 
 
 class RuleSetOut(BaseModel):
@@ -114,6 +115,7 @@ class MonthSummary(BaseModel):
     tolerance: bool
     target_tolerance: float  # X5 near-miss distance in points: 0 when switched off
     opening_watch: int = 0  # E4: minutes after the open with no entries, 0 = off
+    fair_value_gap: bool = False  # E5: entries need a fair value gap in their direction
     month: str
     days: list[DaySummary]
     trades: int

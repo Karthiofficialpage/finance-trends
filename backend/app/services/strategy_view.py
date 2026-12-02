@@ -70,9 +70,10 @@ def day_detail(
     tolerance: bool = True,
     near_miss: float = TARGET_TOLERANCE,
     watch: int = OPENING_WATCH,
+    fvg: bool = False,
 ) -> DayDetail:
     bars = store.bars(d)
-    res = store.result(d, ruleset, tolerance, near_miss, watch)
+    res = store.result(d, ruleset, tolerance, near_miss, watch, fvg)
     prev_d, next_d = store.neighbours(d)
 
     levels: list[float] = []
@@ -140,6 +141,7 @@ def day_detail(
             max_trigger_distance=RULESETS[ruleset].max_trigger_distance,
             target_tolerance=near_miss if tolerance else 0.0,
             opening_watch=watch,
+            fair_value_gap=fvg,
         ),
         levels=levels,
         bars=[
@@ -161,9 +163,10 @@ def month_summary(
     tolerance: bool = True,
     near_miss: float = TARGET_TOLERANCE,
     watch: int = OPENING_WATCH,
+    fvg: bool = False,
 ) -> MonthSummary:
     days = [
-        summarize(d, store.result(d, ruleset, tolerance, near_miss, watch))
+        summarize(d, store.result(d, ruleset, tolerance, near_miss, watch, fvg))
         for d in store.days
         if f"{d:%Y-%m}" == month
     ]
@@ -172,6 +175,7 @@ def month_summary(
         tolerance=tolerance,
         target_tolerance=near_miss if tolerance else 0.0,
         opening_watch=watch,
+        fair_value_gap=fvg,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),

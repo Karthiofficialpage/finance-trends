@@ -15,12 +15,27 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { clampNearMiss, clampWatch, type StrategyOpts, strategyHref } from "@/lib/strategy-url";
-import { MAX_OPENING_WATCH, MAX_TARGET_TOLERANCE, OPENING_WATCH, TARGET_TOLERANCE } from "@/lib/trend-core/strategy";
+import {
+  FVG_LOOKBACK,
+  FVG_MIN_GAP,
+  MAX_OPENING_WATCH,
+  MAX_TARGET_TOLERANCE,
+  OPENING_WATCH,
+  TARGET_TOLERANCE,
+} from "@/lib/trend-core/strategy";
 import type { Rule, RuleSet } from "@/lib/types";
 
-type Props = { day: string; current: string; rulesets: RuleSet[]; opts: StrategyOpts; x5Rule?: Rule; e4Rule?: Rule };
+type Props = {
+  day: string;
+  current: string;
+  rulesets: RuleSet[];
+  opts: StrategyOpts;
+  x5Rule?: Rule;
+  e4Rule?: Rule;
+  e5Rule?: Rule;
+};
 
-export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule }: Props) {
+export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const go = (rs: string, n: StrategyOpts) => start(() => router.push(strategyHref(day, rs, n)));
@@ -135,6 +150,19 @@ export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule }: 
           <span>min</span>
         </div>
         <E4Info rule={e4Rule} opts={opts} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Switch
+          id="e5"
+          size="sm"
+          checked={opts.fvg}
+          onCheckedChange={(fvg) => go(current, { ...opts, fvg })}
+          aria-label="E5 fair value gap entry filter"
+        />
+        <Label htmlFor="e5" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">E5</span> Fair value gap
+        </Label>
+        <E5Info rule={e5Rule} opts={opts} />
       </div>
       {pending && <Spinner className="text-muted-foreground" />}
     </div>
@@ -253,6 +281,59 @@ function E4Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
         <Separator />
         <Button variant="outline" size="sm" className="w-fit" asChild>
           <Link href="/rules#E4">
+            Open in rule book <ArrowRightIcon />
+          </Link>
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Rule-book card for E5: grid entries need a fair value gap in their direction. */
+function E5Info({ rule, opts }: { rule?: Rule; opts: StrategyOpts }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label="About rule E5" className="text-muted-foreground">
+          <InfoIcon />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] gap-3 p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary" className="font-mono">
+            E5
+          </Badge>
+          <span className="font-medium">{rule?.title ?? "Fair value gap"}</span>
+          <Badge variant="outline">{opts.fvg ? "On" : "Off"}</Badge>
+        </div>
+
+        <Section title="Rule">
+          A grid entry is taken only if the entry candle or one of the {FVG_LOOKBACK} before it leaves a fair value
+          gap in the trade&apos;s direction. UP: that candle&apos;s low is at least {FVG_MIN_GAP} pts above the high
+          two candles earlier. DOWN: its high is at least {FVG_MIN_GAP} pts below the low two candles earlier.
+          Breakouts without that push are skipped (E5).
+        </Section>
+
+        <Section title="Why">
+          A gap means price moved so fast it left no trades behind: a real push, not a drift across the line. On
+          2015-2026 backtests it halved the trades and doubled the points per trade in v1 and v2 (about 0.35 to 0.74),
+          for the same total points. In v3 it lowered the win rate, so leave it off there.
+        </Section>
+
+        <Section title="Where it is applied">
+          <ul className="flex list-disc flex-col gap-1 pl-4">
+            <li>Grid entries (E1) only. R4 bets and exits are not affected.</li>
+            <li>Every rule set (v1-v3). Off by default.</li>
+            <li>
+              On this page: the chart, replay, alerts, the rule-set comparison and the month strip. The extension has
+              its own setting in its popup.
+            </li>
+          </ul>
+        </Section>
+
+        <Separator />
+        <Button variant="outline" size="sm" className="w-fit" asChild>
+          <Link href="/rules#E5">
             Open in rule book <ArrowRightIcon />
           </Link>
         </Button>

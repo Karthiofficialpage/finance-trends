@@ -13,6 +13,10 @@ E2  (v2+) The trigger close must be at most 20 points past the level; bigger clo
 E3  One trade at a time: signals while a trade is open are skipped.
 E4  (optional, any rule set) Opening watch: no entries (E1, R4) in the first `watch` minutes of the
     session (30 by default in the API and UIs, 0 = off); zones keep observing meanwhile.
+E5  (optional, off by default, any rule set) Fair value gap: an E1 entry needs a fair value gap in its
+    direction left by the entry candle or one of the FVG_LOOKBACK candles before it. A bullish gap at
+    candle j: low[j] is at least FVG_MIN_GAP pts above high[j-2]; a bearish gap: high[j] at least
+    FVG_MIN_GAP pts below low[j-2].
 R1-R5 (v3) Resistance/support: repeated rejections past the same ±15 line; see `app.ml.zones`.
     R4 bets the other way at a zone's 3rd occurrence.
 X1  Right: a candle's low (DOWN) / high (UP) touches the target (next level 50 pts away; for R4 bets,
@@ -28,6 +32,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from math import ceil, floor
 
+import numpy as np
+import numpy.typing as npt
 import pandas as pd
 
 from app.ml.zones import Zone, ZoneEnd, ZoneKind, ZoneTracker
@@ -38,6 +44,8 @@ TARGET_TOLERANCE = 2.0  # X5 default: a wick this close to the target counts as 
 MAX_TARGET_TOLERANCE = 25.0  # X5: the largest near-miss distance the API and UIs accept
 OPENING_WATCH = 30  # E4 default (API and UIs): minutes after the open with no entries
 MAX_OPENING_WATCH = 180  # E4: the longest watch the API and UIs accept
+FVG_MIN_GAP = 3.0  # E5: the smallest gap that counts
+FVG_LOOKBACK = 2  # E5: the gap may be left by the entry candle or up to this many candles before it
 
 
 class Color(StrEnum):
@@ -207,6 +215,17 @@ def _signal(anchor: float, o: float, prev_close: float, close: float) -> tuple[S
     return None
 
 
+def fair_value_gap(h: npt.NDArray[np.float64], lo: npt.NDArray[np.float64], j: int) -> Side | None:
+    """E5: the direction of the fair value gap the 3 candles j-2..j leave, if any."""
+    if j < 2:
+        return None
+    if lo[j] - h[j - 2] >= FVG_MIN_GAP:
+        return Side.UP
+    if lo[j - 2] - h[j] >= FVG_MIN_GAP:
+        return Side.DOWN
+    return None
+
+
 @dataclass(slots=True)
 class _Open:
     side: Side
@@ -222,12 +241,14 @@ def run_day(
     tolerance: bool = True,
     near_miss: float = TARGET_TOLERANCE,
     watch: int = 0,
+    fvg: bool = False,
 ) -> DayResult | None:
     """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted).
 
     `tolerance` switches the optional X5 near-miss rule (on by default, works with every rule set);
     `near_miss` is its distance in points. `watch` is the optional E4 opening watch in minutes
-    (0 here = off; the API and UIs default to OPENING_WATCH).
+    (0 here = off; the API and UIs default to OPENING_WATCH). `fvg` switches the optional E5
+    fair value gap entry filter (off by default).
     """
     rs = ruleset or RULESETS[DEFAULT_RULESET]
     tol = float(near_miss) if tolerance else 0.0
@@ -363,6 +384,20 @@ def run_day(
             )
             continue
 
+        if fvg and all(fair_value_gap(h, lo, i - k) is not side for k in range(FVG_LOOKBACK + 1)):  # E5
+            skipped.append(
+                Skip(
+                    side,
+                    level,
+                    times[i],
+                    float(c[i]),
+                    "E5",
+                    f"No {'bullish' if side is Side.UP else 'bearish'} fair value gap "
+                    f"on this candle or the {FVG_LOOKBACK} before",
+                )
+            )
+            continue
+
         dist = c[i] - level if side is Side.UP else level - c[i]
         cap = rs.max_trigger_distance
         if cap is not None and dist > cap:  # E2
@@ -407,11 +442,12 @@ def run(
     tolerance: bool = True,
     near_miss: float = TARGET_TOLERANCE,
     watch: int = 0,
+    fvg: bool = False,
 ) -> list[DayResult]:
     """Run every session in a multi-day 1-minute OHLC frame."""
     results = []
     for _, day in bars.groupby(pd.DatetimeIndex(bars.index).normalize()):
-        res = run_day(day, ruleset, tolerance, near_miss, watch)
+        res = run_day(day, ruleset, tolerance, near_miss, watch, fvg)
         if res is not None:
             results.append(res)
     return results
