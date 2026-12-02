@@ -73,7 +73,16 @@ function bindToggles() {
       refreshStatus();
     }),
   );
-  for (const id of ["x5", "e4", "e5"]) {
+  const fw = $<HTMLInputElement>("#failwait");
+  const renderE6 = () => {
+    fw.checked = settings.failWait;
+    $("#e6-state").textContent = settings.failWait ? "On" : "Off";
+  };
+  renderE6();
+  fw.addEventListener("change", () =>
+    void save({ failWait: fw.checked }).then(() => (renderE6(), refreshStatus())),
+  );
+  for (const id of ["x5", "e4", "e5", "e6"]) {
     const infoToggle = $<HTMLButtonElement>(`#${id}-info-toggle`);
     infoToggle.addEventListener("click", () => {
       const open = infoToggle.getAttribute("aria-expanded") !== "true";

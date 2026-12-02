@@ -323,3 +323,33 @@ def test_e5_a_gap_up_to_two_candles_earlier_counts() -> None:
     # one more quiet candle in between: the gap is 3 candles old, too old
     late = run_day(_day([*head, (103.5, 104, 103, 103.6), up]), fvg=True)
     assert late is not None and late.trades == [] and [s.rule for s in late.skipped] == ["E5"]
+
+
+# --- E6: wait after a failure ----------------------------------------------------------------
+# anchor 90: DOWN at 09:17 (level 90, target 40) fails at 09:18 (close 91 back above 90).
+# E6 then waits for 40 (the failed target) or 140 (the level 50 above) to be touched.
+FAIL_HEAD = [(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 92, 70, 91)]
+RESIGNAL = (91, 91, 73, 74)  # red close 74 crosses 75 again: DOWN at 90
+
+
+def test_e6_skips_signals_until_a_target_is_touched() -> None:
+    rows = [*FAIL_HEAD, RESIGNAL, (76, 138.5, 75, 78), (78, 78, 73, 74)]
+    res = run_day(_day(rows), fail_wait=True)
+    assert res is not None
+    assert [t.outcome for t in res.trades] == [Outcome.FAILED, Outcome.EOD]
+    (s,) = res.skipped
+    assert (s.rule, s.side, s.level) == ("E6", Side.DOWN, 90)
+    assert s.reason == "Signal after a failed trade, waiting for 40.00 or 140.00 to be touched"
+    # 09:20 high 138.5 is within the X5 2 pts of 140: released, so the 09:21 signal is taken
+    assert res.trades[1].entry_time == pd.Timestamp("2026-11-02 09:21")
+    # off (the engine default): the 09:19 signal is taken straight away
+    off = run_day(_day(rows))
+    assert off is not None and off.trades[1].entry_time == pd.Timestamp("2026-11-02 09:19")
+
+
+def test_e6_keeps_waiting_without_a_touch() -> None:
+    # 09:20 high 137 is 3 pts short of 140 (beyond X5 2 pts) and low 73 is nowhere near 40
+    rows = [*FAIL_HEAD, RESIGNAL, (76, 137, 75, 78), (78, 78, 73, 74)]
+    res = run_day(_day(rows), fail_wait=True)
+    assert res is not None and [t.outcome for t in res.trades] == [Outcome.FAILED]
+    assert [s.rule for s in res.skipped] == ["E6", "E6"]

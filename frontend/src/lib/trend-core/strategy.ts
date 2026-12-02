@@ -133,6 +133,7 @@ export function runDay(
   nearMiss = TARGET_TOLERANCE, // X5 distance in points
   watch = 0, // E4 opening watch in minutes (0 here = off; the API and UIs default to OPENING_WATCH)
   fvg = false, // E5 fair value gap entry filter (off by default)
+  failWait = false, // E6 wait after a failed trade (off by default)
 ): DayResult | null {
   const rs = ruleset;
   const tol = tolerance ? nearMiss : 0;
@@ -158,6 +159,7 @@ export function runDay(
     : [];
   const watchUntil = times[0] + watch * 60; // E4: entries from this candle on
   const watching = `during the opening watch (first ${fmtG(watch)} min)`;
+  let retouch: [number, number] | null = null; // E6: (below, above) targets to touch after a failure
 
   const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"]) => {
     trades.push({
@@ -176,6 +178,7 @@ export function runDay(
     skipped.push({ side, level, time: times[i], price: c[i], rule, reason });
 
   for (let i = 2; i < n; i++) {
+    if (retouch !== null && (lo[i] <= retouch[0] + tol || h[i] >= retouch[1] - tol)) retouch = null; // E6 released
     let exited = false;
     if (cur !== null) {
       const down = cur.side === "down";
@@ -188,6 +191,11 @@ export function runDay(
         exited = true;
       } else if (failed) {
         closeTrade(cur, i, c[i], "failed"); // X2
+        if (failWait) {
+          // E6
+          const mid = cur.rule === "E1" ? cur.level : c[cur.entryI];
+          retouch = [mid - GRID, mid + GRID];
+        }
         cur = null;
         exited = true;
       }
@@ -221,6 +229,17 @@ export function runDay(
         skip(z.res ? "down" : "up", z.edge, i, "E4", `3rd ${z.res ? "resistance" : "support"} occurrence, ${watching}`);
       }
       if (sig !== null) skip(sig[0], sig[1], i, "E4", `Signal ${watching}`);
+      continue;
+    }
+
+    if (retouch !== null) {
+      // E6: observe only
+      const waiting = `after a failed trade, waiting for ${fmt(retouch[0])} or ${fmt(retouch[1])} to be touched`;
+      if (third !== null) {
+        const z = third.zone;
+        skip(z.res ? "down" : "up", z.edge, i, "E6", `3rd ${z.res ? "resistance" : "support"} occurrence ${waiting}`);
+      }
+      if (sig !== null) skip(sig[0], sig[1], i, "E6", `Signal ${waiting}`);
       continue;
     }
 

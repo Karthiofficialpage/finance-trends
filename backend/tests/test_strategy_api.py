@@ -162,3 +162,20 @@ def test_rules_endpoint_has_opening_watch() -> None:
     ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
     assert ids["E4"]["optional"] is True
     assert ids["E4"]["rulesets"] == ["v1", "v2", "v3"]
+
+
+def test_fail_wait_is_off_by_default(client: TestClient) -> None:
+    body = client.get("/api/v1/strategy/days/2026-11-02").json()
+    assert body["rules"]["fail_wait"] is False
+    on = client.get("/api/v1/strategy/days/2026-11-02?fail_wait=true").json()
+    assert on["rules"]["fail_wait"] is True
+    month = client.get("/api/v1/strategy/months/2026-11?fail_wait=true").json()
+    assert month["fail_wait"] is True
+
+
+def test_rules_endpoint_has_fail_wait() -> None:
+    with TestClient(app) as c:
+        body = c.get("/api/v1/strategy/rules").json()
+    ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
+    assert ids["E6"]["optional"] is True
+    assert ids["E6"]["rulesets"] == ["v1", "v2", "v3"]

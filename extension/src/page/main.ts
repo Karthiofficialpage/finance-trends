@@ -190,7 +190,7 @@ function start() {
       }
 
       const rs = RULESETS[settings.ruleset];
-      const result = runDay(s.bars, rs, s.final, settings.targetTolerance, settings.nearMiss, settings.openingWatch, settings.fairValueGap);
+      const result = runDay(s.bars, rs, s.final, settings.targetTolerance, settings.nearMiss, settings.openingWatch, settings.fairValueGap, settings.failWait);
       const lastBar = s.bars[s.bars.length - 1] ?? null;
       const date = istDate((s.bars[0] ?? s.forming)!.time);
       const doji = s.bars.length >= 2 && openingAnchor(s.bars[0], s.bars[1]) === null;

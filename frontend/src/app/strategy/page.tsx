@@ -14,7 +14,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDay, getDays, getMonth, getRuleBook } from "@/lib/api";
-import { type StrategyOpts, fvgLabel, nearMissLabel, parseOpts, strategyHref, watchLabel } from "@/lib/strategy-url";
+import { type StrategyOpts, failWaitLabel, fvgLabel, nearMissLabel, parseOpts, strategyHref, watchLabel } from "@/lib/strategy-url";
 import { dayLabel, monthLabel, price, signed, tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DayDetail, DaySummary, MonthSummary, RuleBook, RuleSet } from "@/lib/types";
@@ -50,8 +50,8 @@ export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
 }
 
 async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchParams">) {
-  const { day, rules, x5, near, watch, fvg } = await searchParams;
-  const opts = parseOpts(x5, near, watch, fvg);
+  const { day, rules, x5, near, watch, fvg, fw } = await searchParams;
+  const opts = parseOpts(x5, near, watch, fvg, fw);
   let index, book: RuleBook;
   try {
     [index, book] = await Promise.all([getDays(), getRuleBook()]);
@@ -109,6 +109,7 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
           x5Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "X5")}
           e4Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E4")}
           e5Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E5")}
+          e6Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E6")}
         />
       </div>
       {requested && requested !== current && (
@@ -254,7 +255,8 @@ function Compare({
         <CardDescription>
           {rulesets.map((r) => `${r.id}: ${r.description}`).join(" ")} X5 near-miss target is{" "}
           {opts.on ? `on (±${opts.pts} pts)` : "off"} and E4 opening watch is{" "}
-          {opts.watch > 0 ? `${opts.watch} min` : "off"} and E5 fair value gap is {opts.fvg ? "on" : "off"} for all.
+          {opts.watch > 0 ? `${opts.watch} min` : "off"}, E5 fair value gap is {opts.fvg ? "on" : "off"} and E6 wait after a
+          failure is {opts.fw ? "on" : "off"} for all.
         </CardDescription>
         <CardAction>
           <Button variant="outline" size="sm" asChild>
@@ -294,6 +296,7 @@ function MonthStrip({
             {opts.on ? ` + ${nearMissLabel(opts)}` : ""}
             {opts.watch > 0 ? ` + ${watchLabel(opts)}` : ""}
             {opts.fvg ? ` + ${fvgLabel(opts)}` : ""}
+            {opts.fw ? ` + ${failWaitLabel(opts)}` : ""}
           </span>
         </CardTitle>
         <CardDescription className="tabular-nums">

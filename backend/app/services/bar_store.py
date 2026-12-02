@@ -73,13 +73,20 @@ class BarStore:
         near_miss: float = TARGET_TOLERANCE,
         watch: int = OPENING_WATCH,
         fvg: bool = False,
+        fail_wait: bool = False,
     ) -> DayResult | None:
         # X5 off ignores the distance, so share one cache entry for every off request
         return self._result(
-            d, ruleset, tolerance, float(near_miss) if tolerance else 0.0, int(watch), bool(fvg)
+            d,
+            ruleset,
+            tolerance,
+            float(near_miss) if tolerance else 0.0,
+            int(watch),
+            bool(fvg),
+            bool(fail_wait),
         )
 
     def _compute(
-        self, d: date, ruleset: str, tolerance: bool, near_miss: float, watch: int, fvg: bool
+        self, d: date, ruleset: str, tolerance: bool, near_miss: float, watch: int, fvg: bool, fail_wait: bool
     ) -> DayResult | None:
-        return run_day(self.bars(d), RULESETS[ruleset], tolerance, near_miss, watch, fvg)
+        return run_day(self.bars(d), RULESETS[ruleset], tolerance, near_miss, watch, fvg, fail_wait)

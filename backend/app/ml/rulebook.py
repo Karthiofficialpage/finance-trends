@@ -133,6 +133,19 @@ RULEBOOK: tuple[Category, ...] = (
                 "doubles the points per trade (about 0.35 to 0.74); on v3 it lowers the win rate.",
                 optional=True,
             ),
+            Rule(
+                "E6",
+                "Wait after a failure",
+                f"When a trade fails (X2), no new entries until price touches a target {GRID:g} pts away, up or down: "
+                f"for a grid trade the levels {GRID:g} pts above and below its broken level, for an R4 bet {GRID:g} pts "
+                "above and below its entry. The near-miss distance (X5) counts for that touch. Signals and 3rd-occurrence "
+                "bets before it are skipped; zones keep counting.",
+                "2026-12-01",
+                note="Optional and off by default. Works with every rule set; switch it on next to the rule-set picker "
+                "in the replay page or in the extension popup. Backtest 2015-2026: it raises the win rate slightly but "
+                "skips mostly winners, turning v1 and v2 from a gain into a loss.",
+                optional=True,
+            ),
         ),
     ),
     Category(

@@ -26,6 +26,16 @@ describe("E5 fair value gap setting", () => {
   });
 });
 
+describe("E6 wait after a failure setting", () => {
+  it("is off for old saved settings and keeps a saved choice", () => {
+    expect(normalizeSettings({ targetTolerance: true }).failWait).toBe(false);
+    expect(normalizeSettings({ failWait: true }).failWait).toBe(true);
+  });
+  it("labels the rule set", () => {
+    expect(optsSuffix({ targetTolerance: false, nearMiss: 2, openingWatch: 0, failWait: true })).toBe(" + E6 wait");
+  });
+});
+
 describe("E4 opening watch setting", () => {
   it("defaults to 30 min for old saved settings", () => {
     expect(normalizeSettings({ targetTolerance: true }).openingWatch).toBe(30);
