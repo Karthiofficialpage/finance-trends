@@ -146,9 +146,24 @@ export type MonthSummary = {
   net_points: number;
 };
 
-export type RuleSet = { id: string; name: string; description: string; rule_ids: string[]; is_default: boolean; tracks_zones: boolean };
+export type RuleSet = {
+  id: string;
+  name: string;
+  description: string;
+  rule_ids: string[];
+  is_default: boolean;
+  tracks_zones: boolean;
+};
 
-export type Rule = { id: string; title: string; detail: string; added: string; note: string | null; rulesets: string[]; optional: boolean };
+export type Rule = {
+  id: string;
+  title: string;
+  detail: string;
+  added: string;
+  note: string | null;
+  rulesets: string[];
+  optional: boolean;
+};
 
 export type RuleCategory = { id: string; name: string; summary: string; rules: Rule[] };
 
@@ -229,7 +244,14 @@ export type LabMetrics = {
 
 export type LabTag = "baseline" | "recommended" | "alternative" | "caution";
 
-export type LabPreset = { id: string; name: string; summary: string; tag: LabTag; config: LabConfig; metrics: LabMetrics };
+export type LabPreset = {
+  id: string;
+  name: string;
+  summary: string;
+  tag: LabTag;
+  config: LabConfig;
+  metrics: LabMetrics;
+};
 
 /** Settings of a scalp (the separate late range-breakout strategy, rules SC1-SC5). */
 export type ScalpConfig = {
@@ -242,7 +264,14 @@ export type ScalpConfig = {
   grid: string; // id of the grid preset the guard watches
 };
 
-export type LabScalp = { id: string; name: string; summary: string; tag: LabTag; config: ScalpConfig; metrics: LabMetrics };
+export type LabScalp = {
+  id: string;
+  name: string;
+  summary: string;
+  tag: LabTag;
+  config: ScalpConfig;
+  metrics: LabMetrics;
+};
 
 /** A grid preset and a scalp traded side by side, as one account. */
 export type LabCombined = { grid: string; scalp: string; metrics: LabMetrics };
@@ -270,4 +299,140 @@ export type LiveData = {
   detail: DayDetail | null;
   /** the minute still forming, while the market is open */
   forming: Bar | null;
+};
+
+/** Working Strategy: the final version being adopted (GET /working/...). */
+export type WorkingSide = "both" | "up" | "down";
+export type WorkingConfirm = "off" | "same" | "follow";
+
+export type WorkingParams = {
+  grid: number;
+  band: number;
+  /** E3: minutes after 09:15 with no entries (0 = off) */
+  watch: number;
+  /** E4: no new entries from 15:00 */
+  cutoff: boolean;
+  /** E5: take buys, sells or both */
+  side: WorkingSide;
+  /** X5: a wick this close to the target counts, and the win fills there (0 = off) */
+  near: number;
+  /** E6: decide on the next candle: same color only, or follow its color */
+  confirm: WorkingConfirm;
+  /** X6: hard stop this many points from the entry (0 = off) */
+  max_loss: number;
+  /** E7: skip entries whose take-profit is closer than this (0 = off) */
+  min_reward: number;
+};
+
+export type WorkingTrade = {
+  side: Side;
+  /** the broken level, which is also the stop loss (X2) */
+  level: number;
+  target: number;
+  /** X2: the broken level, or for an E6 flip the next level beyond it */
+  stop: number;
+  /** X5: where a win fills (the target when the near miss is 0) */
+  take_profit: number;
+  entry_time: number;
+  entry_price: number;
+  /** how far past the level the entry candle closed */
+  distance: number;
+  exit_time: number;
+  exit_price: number;
+  outcome: "target" | "stop" | "eod";
+  points: number;
+  minutes: number;
+  /** E1 on the signal candle, E6 on the next candle */
+  rule: string;
+  /** E6 follow: the next candle went the other way, so this bets back to the broken level */
+  flip: boolean;
+  /** X1 target, X2 stop on close, X4 day end, X6 max-loss hard stop */
+  exit_rule: string;
+  /** X6: the hard stop price (null when off) */
+  hard_stop: number | null;
+};
+
+export type WorkingSkip = {
+  side: Side;
+  level: number;
+  time: number;
+  price: number;
+  distance: number;
+  rule: string;
+  reason: string;
+};
+
+export type WorkingRules = {
+  name: string;
+  tagline: string;
+  params: WorkingParams;
+  defaults: WorkingParams;
+  limits: {
+    min_grid: number;
+    max_grid: number;
+    max_band: number;
+    max_watch: number;
+    max_near: number;
+    max_loss: number;
+    max_min_reward: number;
+  };
+  stages: { id: string; name: string; summary: string; rules: { id: string; title: string; text: string }[] }[];
+};
+
+export type OpeningCandle = Bar & { color: "green" | "red" | "doji" };
+
+export type WorkingDay = {
+  date: string;
+  prev_date: string | null;
+  next_date: string | null;
+  params: WorkingParams;
+  setup: {
+    first: OpeningCandle;
+    second: OpeningCandle;
+    /** null: a doji opening (S3), no starting line */
+    anchor: number | null;
+    uses: "low" | "high" | null;
+    steps: string[];
+  } | null;
+  levels: { price: number; step: number; upper: number; lower: number }[];
+  bars: Bar[];
+  trades: WorkingTrade[];
+  skipped: WorkingSkip[];
+  summary: { trades: number; wins: number; stops: number; eod: number; points: number; skipped: number };
+  note: string | null;
+};
+
+export type PeriodRow = {
+  /** 2026-11-03, 2026-11 or 2026 */
+  key: string;
+  label: string;
+  start: string;
+  end: string;
+  sessions: number;
+  traded_days: number;
+  green_days: number;
+  trades: number;
+  wins: number;
+  stops: number;
+  eod: number;
+  points: number;
+  win_rate: number | null;
+  avg: number | null;
+  cumulative: number;
+};
+
+export type PerformanceView = "month" | "months" | "years";
+
+/** GET /working/performance: the settings replayed over a month, 12 months or every year. */
+export type WorkingPerformance = {
+  view: PerformanceView;
+  title: string;
+  /** points charged per trade; every points figure is net of it */
+  cost: number;
+  params: WorkingParams;
+  rows: PeriodRow[];
+  total: PeriodRow;
+  max_drawdown: number;
+  best_day: PeriodRow | null;
+  worst_day: PeriodRow | null;
 };

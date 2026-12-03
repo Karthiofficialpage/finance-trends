@@ -40,6 +40,8 @@ export type OverlayState = {
   anchor: number | null;
   anchorSource: string | null;
   levels: number[];
+  /** points between levels, for the level labels (50 unless given) */
+  grid?: number;
   trigger: number;
   trades: Trade[];
   skips: Skip[];
@@ -220,8 +222,9 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         ctx.stroke();
 
         if (layers.labels && anchor !== null) {
-          const k = Math.round((L - anchor) / 50);
-          const text = isAnchor ? `START ${fmt(L)} · ${anchorSource ?? ""}` : `${k > 0 ? "+" : "−"}${Math.abs(k) * 50}`;
+          const g = this.s.grid ?? 50;
+          const k = Math.round((L - anchor) / g);
+          const text = isAnchor ? `START ${fmt(L)} · ${anchorSource ?? ""}` : `${k > 0 ? "+" : "−"}${Math.abs(k) * g}`;
           ctx.font = isAnchor ? `600 ${FONT}` : FONT;
           ctx.fillStyle = isAnchor ? c.anchor : c.level;
           ctx.textAlign = "left";
