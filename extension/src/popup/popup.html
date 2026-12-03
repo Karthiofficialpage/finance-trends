@@ -269,6 +269,22 @@
           <li>Grid entries (E1) only; skipped ones show as E11. Every rule set. Off by default.</li>
         </ul>
       </div>
+      <div class="x5">
+        <label><input type="checkbox" id="quick-exit" /> X6 quick exit</label>
+        <button type="button" class="info" id="x6-info-toggle" aria-expanded="false" aria-controls="x6-info"
+          aria-label="About rule X6" title="About rule X6">i</button>
+      </div>
+      <div class="rulebook" id="x6-info" hidden>
+        <p><b>X6 · Quick exit</b> <span class="tag" id="x6-state"></span></p>
+        <h3>Rule</h3>
+        <p>If the candle right after the entry candle closes against the trade (a sell: a close above the entry
+          candle's close; a buy: a close below it), the trade is closed at that close and counts as Wrong. A target
+          touch on that same candle still counts as Right.</p>
+        <h3>Where it is applied</h3>
+        <ul>
+          <li>Every entry (E1, E10, R4). Every rule set. Off by default.</li>
+        </ul>
+      </div>
     </section>
     <section>
       <h2>Show on chart</h2>

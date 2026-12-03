@@ -26,6 +26,7 @@ export type Trade = {
   exitPrice: number;
   outcome: Outcome;
   rule: "E1" | "R4" | "E10";
+  exitRule?: "X6"; // set when the X6 quick exit closed it
 };
 
 /**

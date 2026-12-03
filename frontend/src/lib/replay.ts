@@ -57,6 +57,7 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter,
           maxTrades: full.rules.max_trades,
           confirm: parseConfirm(full.rules.confirm),
           rearm: full.rules.rearm ?? false,
+          quickExit: full.rules.quick_exit ?? false,
         }) : null;
   const doji = n >= 2 && full.anchor === null;
 
@@ -75,6 +76,7 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter,
       points,
       minutes: Math.round((t.exitTime - t.entryTime) / 60),
       rule: t.rule,
+      ...(t.exitRule ? { exit_rule: t.exitRule } : {}),
     };
   });
   const skipped: Skip[] = (r?.skipped ?? []).map((s) => ({

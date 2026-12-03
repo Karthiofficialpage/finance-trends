@@ -17,6 +17,7 @@ export type Trade = {
   points: number;
   minutes: number;
   rule: string;
+  exit_rule?: string; // "X6" when the quick exit closed it
 };
 
 export type Zone = {
@@ -73,6 +74,7 @@ export type DayDetail = {
     max_trades: number; // E9 entries a day, 0 = no limit
     confirm?: string; // E10 next-candle confirmation: "off", "same" or "follow"
     rearm?: boolean; // E11 re-arm after target
+    quick_exit?: boolean; // X6 quick exit
   };
   levels: number[];
   bars: Bar[];
@@ -128,6 +130,7 @@ export type MonthSummary = {
   max_trades: number; // E9
   confirm?: string; // E10
   rearm?: boolean; // E11
+  quick_exit?: boolean; // X6
   month: string;
   days: DaySummary[];
   trades: number;
@@ -194,6 +197,7 @@ export type LabConfig = {
   max_trades: number;
   confirm?: string;
   rearm?: boolean;
+  quick_exit?: boolean;
 };
 
 /** Whole-history results of one option set, after costs, with wins booked at the take-profit limit price. */

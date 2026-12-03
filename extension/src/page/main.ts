@@ -201,6 +201,7 @@ function start() {
         maxTrades: settings.maxTrades,
         confirm: settings.confirm,
         rearm: settings.rearm,
+        quickExit: settings.quickExit,
       });
       const lastBar = s.bars[s.bars.length - 1] ?? null;
       const date = istDate((s.bars[0] ?? s.forming)!.time);
