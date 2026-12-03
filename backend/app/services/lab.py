@@ -155,6 +155,15 @@ PRESETS: tuple[Preset, ...] = (
         LabConfig(watch=90, fvg=True, filters=replace(REC_FILTERS, confirm="same")),
     ),
     Preset(
+        "follow-rearm",
+        "Follow + re-arm, ±3 target",
+        "The Dec 2 replay view: v1, E4 30 min, E10 follow (reversals stopped only past the next level), E11 "
+        "re-arm after target, X5 at 3 pts. Wins 55-65% of trades every year, but the losses are bigger than "
+        "the wins: after costs it is down in all 12 years (-0.7 pts a trade in 2026).",
+        "caution",
+        LabConfig(near_miss=3.0, filters=EntryFilters(confirm="follow", rearm=True)),
+    ),
+    Preset(
         "close-target",
         "High win rate, closer target",
         "The one-a-day filters with the take-profit 15 pts closer (X5 at 15). More than 60% of trades win, "
