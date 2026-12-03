@@ -69,6 +69,7 @@ class LabConfig:
             f"{c.ruleset}|x5={c.tolerance}:{c.near_miss:g}|watch={c.watch}|fvg={c.fvg}|fw={c.fail_wait}"
             f"|trend={f.trend}|win={f.entry_min}-{f.entry_max}|max={f.max_trades}|confirm={f.confirm}|rearm={f.rearm}"
             f"|qx={f.quick_exit}|cx={f.close_exit}|lf={f.limit_fill}"
+            f"|cb={f.close_book}|zc={f.zone_close}|ws={f.wick_stop}|ml={f.max_loss:g}"
         )
 
 
@@ -293,11 +294,19 @@ def replay(store: BarStore, config: LabConfig) -> Trades:
             f.quick_exit,
             f.close_exit,
             f.limit_fill,
+            f.close_book,
+            f.zone_close,
+            f.wick_stop,
+            f.max_loss,
         )
         if res is None:
             continue
         for t in res.trades:
-            pts = _realistic_points(t.side, t.entry_price, t.target, t.points, t.outcome, c.near_miss)
+            pts = (  # X9 books wins at the candle close already
+                t.points
+                if f.close_book
+                else _realistic_points(t.side, t.entry_price, t.target, t.points, t.outcome, c.near_miss)
+            )
             rows.append((di, t.entry_time.hour * 60 + t.entry_time.minute, pts, OUTCOME_CODE[t.outcome]))
     return np.array(rows, dtype=float).reshape(-1, 4)
 
@@ -329,6 +338,10 @@ def replay_scalp(store: BarStore, config: LabScalpConfig) -> Trades:
                 f.quick_exit,
                 f.close_exit,
                 f.limit_fill,
+                f.close_book,
+                f.zone_close,
+                f.wick_stop,
+                f.max_loss,
             )
             grid_trades = res.trades if res is not None else []
         for t in run_scalp_day(bars, config.scalp, grid_trades):

@@ -46,6 +46,13 @@ describe.each(files)("%s", (file) => {
     [rs, "X5 25 + E10 follow", true, 25, 0, `${rs}/near25follow`, false, false, { ...NO_FILTERS, confirm: "follow" }],
     [rs, "X8 limit fill (X5 25)", true, 25, 0, `${rs}/limit25`, false, false, { ...NO_FILTERS, limitFill: true }],
     [rs, "X7 + X8 + E10 follow (X5 25)", true, 25, 0, `${rs}/closelimit25follow`, false, false, { ...NO_FILTERS, confirm: "follow", closeExit: true, limitFill: true }],
+    [rs, "X9 book at close + E10 follow (X5 25)", true, 25, 0, `${rs}/book25follow`, false, false, { ...NO_FILTERS, confirm: "follow", closeBook: true }],
+    [rs, "X10 body in target range", true, 2, 0, `${rs}/zone`, false, false, { ...NO_FILTERS, zoneClose: true }],
+    [rs, "X11 wick stop", true, 2, 0, `${rs}/wick`, false, false, { ...NO_FILTERS, wickStop: true }],
+    [rs, "X9 + X10 + X11 + E10 follow (X5 25)", true, 25, 0, `${rs}/zonebookwick25follow`, false, false, { ...NO_FILTERS, confirm: "follow", closeBook: true, zoneClose: true, wickStop: true }],
+    [rs, "X12 max loss 15 + E6", true, 2, 0, `${rs}/maxloss15`, false, true, { ...NO_FILTERS, maxLoss: 15 }],
+    [rs, "X12 10 + X9 + E10 follow (X5 25)", true, 25, 0, `${rs}/maxloss10book25follow`, false, false, { ...NO_FILTERS, confirm: "follow", closeBook: true, maxLoss: 10 }],
+    [rs, "X12 12 + X8 + E10 follow (X5 25)", true, 25, 0, `${rs}/maxloss12limit25follow`, false, false, { ...NO_FILTERS, confirm: "follow", limitFill: true, maxLoss: 12 }],
   ]) as [string, string, boolean, number, number, string, boolean?, boolean?, EntryFilters?][];
   it.each(cases)("rule set %s (%s) matches Python on every day", (rs, _label, tolerance, nearMiss, watch, key, fvg, fw, filters) => {
     let compared = 0;

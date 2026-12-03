@@ -211,9 +211,9 @@ def test_lab_lists_every_preset(client: TestClient) -> None:
 def test_lab_evaluates_any_options(client: TestClient) -> None:
     body = client.get("/api/v1/strategy/lab/evaluate?ruleset=v1&watch=0&cost=1").json()
     m = body["metrics"]
-    # DOWN at 90 touches 40: booked at the X5 limit, 42 (74 - 42 = 32), minus 1 pt cost
-    assert (m["trades"], m["net_points"], m["win_rate"]) == (1, 31.0, 100.0)
-    assert m["equity"] == [{"month": "2026-11", "points": 31.0}]
+    # DOWN at 90 touches 40: booked at that candle's close (X9, on by default), 45 (74 - 45 = 29), minus 1 pt
+    assert (m["trades"], m["net_points"], m["win_rate"]) == (1, 28.0, 100.0)
+    assert m["equity"] == [{"month": "2026-11", "points": 28.0}]
     assert body["config"]["near_miss"] == 2 and body["config"]["max_trades"] == 0
 
 

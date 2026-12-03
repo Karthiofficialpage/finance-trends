@@ -26,7 +26,7 @@ export type Trade = {
   exitPrice: number;
   outcome: Outcome;
   rule: "E1" | "R4" | "E10";
-  exitRule?: "X6" | "X7"; // X6 quick exit, X7 close in the take-profit range
+  exitRule?: "X6" | "X7" | "X9" | "X10" | "X11" | "X12"; // X6 quick exit, X7 close in range, X9 booked at the close, X10 close in the target's range, X11 wick stop, X12 max-loss stop
   takeProfit: number; // X7/X8: the price that makes a win (the target when both are off)
 };
 

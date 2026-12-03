@@ -329,6 +329,52 @@ RULEBOOK: tuple[Category, ...] = (
                 note="Optional and off by default. Works with every rule set and every entry, and with X7.",
                 optional=True,
             ),
+            Rule(
+                "X9",
+                "Book at the close",
+                "A win is booked at the close of the candle that reached the take-profit, not at its low/high "
+                "or a limit price: the price a trade managed after each candle closes actually gets. If that "
+                "close is behind the entry, the trade counts as Wrong.",
+                "2026-12-03",
+                note="On by default in the replay and live pages and the API (switch it off to book wins at "
+                "the candle's low/high as before). Works with every rule set and every entry; takes precedence "
+                "over X8.",
+                optional=True,
+            ),
+            Rule(
+                "X10",
+                "Body in the target's range",
+                "On top of the X5 touch, the trade is right only when a candle closes inside the target's "
+                "±15 range or beyond (for a sell, a close at or below target + 15; for a buy, at or above "
+                "target - 15). An entry already inside that range (no room to win) is skipped.",
+                "2026-12-03",
+                note="Optional and off by default. Works with every rule set and every entry (E1, E10, R4), "
+                "and with X5, X7, X8 and X9.",
+                optional=True,
+            ),
+            Rule(
+                "X11",
+                "Wick stop",
+                "A candle whose high (sell) or low (buy) reaches the wrong line (the broken level; for an E10 "
+                "flip the next level beyond it; for an R4 bet the zone's edge) closes the trade at that "
+                "candle's close as Wrong, without waiting for a close across the line. A target touch on the "
+                "same candle still counts as Right.",
+                "2026-12-03",
+                note="Optional and off by default. Works with every rule set and every entry.",
+                optional=True,
+            ),
+            Rule(
+                "X12",
+                "Max loss",
+                "A resting stop order a set number of points from the entry price (above it for a sell, below "
+                "it for a buy). A wick reaching it closes the trade there as Wrong, at the candle's open if it "
+                "gapped past. A candle reaching both the stop and the take-profit counts as a stop: 1-minute "
+                "candles can't tell which came first.",
+                "2026-12-03",
+                note="Optional and off by default (0). Works with every rule set and every entry; set the "
+                "distance next to the rule-set picker in the replay page.",
+                optional=True,
+            ),
         ),
     ),
 )

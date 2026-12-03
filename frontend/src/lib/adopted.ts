@@ -42,6 +42,10 @@ export function decodeAdopted(value: string | undefined): Adopted | null {
       qx: get("qx"),
       cx: get("cx"),
       lf: get("lf"),
+      cb: get("cb"),
+      zc: get("zc"),
+      ws: get("ws"),
+      ml: get("ml"),
     });
     return { name, ruleset, opts };
   } catch {

@@ -33,6 +33,15 @@ E7  Min reward (0 = off): skip an entry whose take-profit is closer than `min_re
 X5  Near miss (0 = off): a low (sell) or high (buy) within `near` points of the target counts as reaching
     it, and the win is taken there, at target -/+ `near`, as a resting limit order would fill. A signal
     whose take-profit is not beyond its entry price is skipped: its "win" would not be a gain.
+X7  Book at the close (off by default): a win is booked at the close of the candle that reached the
+    take-profit, not at the take-profit itself, as a trade managed after each close gets it. If that close
+    is behind the entry, the trade is a stop (a loss).
+X8  Body in the target's range (off by default): on top of the touch, a win needs the candle to CLOSE inside
+    the target's `band` range or beyond (sell: close at or below target + band; buy: at or above target -
+    band). A signal whose close is already there is skipped.
+X9  Wick stop (off by default): a candle whose high (sell) or low (buy) reaches the stop line closes the
+    trade at that candle's close, without waiting for a close across it. A target win on that candle comes
+    first (X3).
 """
 
 from dataclasses import dataclass
@@ -73,6 +82,9 @@ class Params:
     max_loss: float = 0.0  # X6: hard stop this many points from the entry (0 = off)
     min_reward: float = 0.0  # E7: skip entries whose take-profit is closer than this (0 = off)
     confirm: str = "off"  # E6: "off", "same" or "follow"
+    close_book: bool = False  # X7: wins booked at the candle's close
+    zone_close: bool = False  # X8: a win needs a close inside the target's range
+    wick_stop: bool = False  # X9: a wick reaching the stop exits at the close
 
     def check(self) -> None:
         if not MIN_GRID <= self.grid <= MAX_GRID:
@@ -188,7 +200,7 @@ class Trade:
     outcome: Outcome
     rule: str = "E1"  # E1 entered on the signal candle; E6 entered on the next candle (confirmed)
     flip: bool = False  # E6 follow: the next candle went the other way, so this bets back to the level
-    exit_rule: str = ""  # "X6" for the max-loss hard stop; otherwise the outcome says X1/X2/X4
+    exit_rule: str = ""  # "X6" max-loss stop, "X7" booked at the close, "X9" wick stop; else the outcome says
 
     @property
     def points(self) -> float:
@@ -243,7 +255,7 @@ def _past(side: Side, price: float, line: float) -> bool:
 
 
 def run(bars: pd.DataFrame, anchor: float, p: Params) -> tuple[list[Trade], list[Skip]]:
-    """E1-E6 and X1-X5 over one session's 1-minute bars, from the 3rd candle on."""
+    """E1-E7 and X1-X9 over one session's 1-minute bars, from the 3rd candle on."""
     o = bars["open"].to_numpy(float)
     h = bars["high"].to_numpy(float)
     lo = bars["low"].to_numpy(float)
@@ -259,6 +271,10 @@ def run(bars: pd.DataFrame, anchor: float, p: Params) -> tuple[list[Trade], list
     def tp_of(plan: _Plan) -> float:
         """X5: the take-profit, `near` points before the target."""
         return plan.target + p.near if plan.side is Side.DOWN else plan.target - p.near
+
+    def zone_of(plan: _Plan) -> float:
+        """X8: the near edge of the target's range."""
+        return plan.target + p.band if plan.side is Side.DOWN else plan.target - p.band
 
     def close(i: int, px: float, outcome: Outcome, exit_rule: str = "") -> None:
         assert cur is not None
@@ -287,6 +303,8 @@ def run(bars: pd.DataFrame, anchor: float, p: Params) -> tuple[list[Trade], list
             return ("E5", f"only {'buys' if p.side == 'up' else 'sells'} are taken")
         if _past(plan.side, c[i], tp_of(plan)):
             return ("X5", "the close is already at the take-profit")
+        if p.zone_close and _past(plan.side, c[i], zone_of(plan)):
+            return ("X8", "the close is already inside the target's range")
         if _past(plan.side, plan.stop, c[i]):  # the close is at or back past the stop
             return ("X2", "the close is already at the stop")
         reward = abs(tp_of(plan) - c[i])
@@ -315,7 +333,10 @@ def run(bars: pd.DataFrame, anchor: float, p: Params) -> tuple[list[Trade], list
             plan, j = cur
             down = plan.side is Side.DOWN
             hit = lo[i] <= tp_of(plan) if down else h[i] >= tp_of(plan)
+            if p.zone_close:  # X8: and the close inside the target's range
+                hit = hit and _past(plan.side, c[i], zone_of(plan))
             stop = c[i] >= plan.stop if down else c[i] <= plan.stop
+            wick = p.wick_stop and (h[i] >= plan.stop if down else lo[i] <= plan.stop)  # X9
             # X6: a resting stop order `max_loss` points from the entry, filled when a wick reaches it
             hard = (c[j] + p.max_loss if down else c[j] - p.max_loss) if p.max_loss else None
             if hard is not None and (h[i] >= hard if down else lo[i] <= hard):
@@ -324,10 +345,14 @@ def run(bars: pd.DataFrame, anchor: float, p: Params) -> tuple[list[Trade], list
                 close(i, max(hard, o[i]) if down else min(hard, o[i]), Outcome.STOP, "X6")
                 cur, exited = None, True
             elif hit:  # X1/X5 (X3: wins a tie with the stop)
-                close(i, tp_of(plan), Outcome.TARGET)
+                if p.close_book:  # X7: at the close; a loss if that is behind the entry
+                    behind = c[i] > c[j] if down else c[i] < c[j]
+                    close(i, c[i], Outcome.STOP if behind else Outcome.TARGET, "X7")
+                else:
+                    close(i, tp_of(plan), Outcome.TARGET)
                 cur, exited = None, True
-            elif stop:  # X2
-                close(i, c[i], Outcome.STOP)
+            elif stop or wick:  # X2, or X9: a wick reached the stop
+                close(i, c[i], Outcome.STOP, "" if stop else "X9")
                 cur, exited = None, True
 
         entered = False

@@ -23,6 +23,9 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "extension" / "tests" / "fixtures"
 DATA = ROOT / "backend" / "data"
 NONE: tuple[bool, float | None, float | None, int, str, bool] = (False, None, None, 0, "off", False)  # E7-E11
+# E7-X8 before the X9-X11 switches: E10 follow, or everything off
+X9 = (False, None, None, 0, "follow", False, False, False, False)
+X9OFF = (False, None, None, 0, "off", False, False, False, False)
 IST = 19800  # bar times are IST wall clock; the extension works in Unix seconds (UTC)
 
 
@@ -122,6 +125,10 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
         # E10 follow + E6, "v1/close25" = X7 close in range at X5 25, "v1/close25follow" = X7 + E10 follow
         # at X5 25, "v1/near25follow" = X5 25 + E10 follow,
         # "v1/limit25" = X8 at X5 25, "v1/closelimit25follow" = X7 + X8 + E10 follow at X5 25
+        # "v1/book25follow" = X9 + E10 follow at X5 25, "v1/zone" = X10, "v1/wick" = X11,
+        # "v1/zonebookwick25follow" = X9 + X10 + X11 + E10 follow at X5 25, "v1/maxloss15" = X12 15 + E6,
+        # "v1/maxloss10book25follow" = X12 10 + X9 + E10 follow at X5 25,
+        # "v1/maxloss12limit25follow" = X12 12 + X8 + E10 follow at X5 25
         # (the others run without them)
         "results": {
             f"{rs}{suffix}": result_json(run_day(bars, RULESETS[rs], tol, near, watch, fvg, fw, *filters))
@@ -172,6 +179,21 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
                     False,
                     False,
                     (False, None, None, 0, "follow", False, False, True, True),
+                ),
+                ("/book25follow", True, 25.0, 0, False, False, (*X9, True, False, False)),
+                ("/zone", True, 2.0, 0, False, False, (*X9OFF, False, True, False)),
+                ("/wick", True, 2.0, 0, False, False, (*X9OFF, False, False, True)),
+                ("/zonebookwick25follow", True, 25.0, 0, False, False, (*X9, True, True, True)),
+                ("/maxloss15", True, 2.0, 0, False, True, (*X9OFF, False, False, False, 15.0)),
+                ("/maxloss10book25follow", True, 25.0, 0, False, False, (*X9, True, False, False, 10.0)),
+                (
+                    "/maxloss12limit25follow",
+                    True,
+                    25.0,
+                    0,
+                    False,
+                    False,
+                    (*X9[:8], True, False, False, False, 12.0),
                 ),
             )
         },

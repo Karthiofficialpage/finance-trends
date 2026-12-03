@@ -86,6 +86,10 @@ class BarStore:
         quick_exit: bool = False,
         close_exit: bool = False,
         limit_fill: bool = False,
+        close_book: bool = False,
+        zone_close: bool = False,
+        wick_stop: bool = False,
+        max_loss: float = 0.0,
     ) -> DayResult | None:
         # X5 off ignores the distance, so share one cache entry for every off request
         return self._result(
@@ -105,6 +109,10 @@ class BarStore:
             bool(quick_exit),
             bool(close_exit),
             bool(limit_fill),
+            bool(close_book),
+            bool(zone_close),
+            bool(wick_stop),
+            float(max_loss),
         )
 
     def _compute(
@@ -125,6 +133,10 @@ class BarStore:
         quick_exit: bool,
         close_exit: bool,
         limit_fill: bool,
+        close_book: bool,
+        zone_close: bool,
+        wick_stop: bool,
+        max_loss: float,
     ) -> DayResult | None:
         return run_day(
             self.bars(d),
@@ -143,4 +155,8 @@ class BarStore:
             quick_exit,
             close_exit,
             limit_fill,
+            close_book,
+            zone_close,
+            wick_stop,
+            max_loss,
         )

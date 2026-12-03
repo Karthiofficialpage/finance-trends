@@ -11,6 +11,9 @@ export const WORKING_DEFAULTS: WorkingParams = {
   confirm: "off",
   max_loss: 0,
   min_reward: 0,
+  close_book: false,
+  zone_close: false,
+  wick_stop: false,
 };
 
 const SIDES: WorkingSide[] = ["both", "up", "down"];
@@ -37,8 +40,11 @@ export function parseWorkingParams(get: (k: string) => string | null | undefined
       : WORKING_DEFAULTS.confirm,
     max_loss: num("max_loss"),
     min_reward: num("min_reward"),
+    close_book: get("close_book") === "true",
+    zone_close: get("zone_close") === "true",
+    wick_stop: get("wick_stop") === "true",
   };
 }
 
 export const workingSearch = (day: string, p: WorkingParams) =>
-  `day=${day}&grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}`;
+  `day=${day}&grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}&close_book=${p.close_book}&zone_close=${p.zone_close}&wick_stop=${p.wick_stop}`;

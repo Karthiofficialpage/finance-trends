@@ -16,6 +16,9 @@ class WorkingParams(BaseModel):
     confirm: str  # E6: "off", "same" or "follow"
     max_loss: float  # X6: hard stop distance from the entry (0 = off)
     min_reward: float  # E7: smallest distance to the take-profit for an entry (0 = off)
+    close_book: bool = False  # X7: wins booked at the candle's close
+    zone_close: bool = False  # X8: a win needs a close inside the target's range
+    wick_stop: bool = False  # X9: a wick reaching the stop exits at the close
 
 
 class WorkingRule(BaseModel):

@@ -172,7 +172,7 @@ export async function uploadData(body: Blob): Promise<SyncResult> {
 }
 
 export const workingQuery = (p: WorkingParams) =>
-  `grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}`;
+  `grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}&close_book=${p.close_book}&zone_close=${p.zone_close}&wick_stop=${p.wick_stop}`;
 
 /** Working Strategy: the rules in plain words, with the chosen numbers filled in. */
 export async function getWorkingRules(p: WorkingParams): Promise<WorkingRules> {

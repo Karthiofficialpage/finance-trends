@@ -10,6 +10,7 @@ from app.ml.scalp import ScalpConfig
 from app.ml.strategy import (
     DEFAULT_RULESET,
     MAX_ENTRY_DISTANCE,
+    MAX_LOSS,
     MAX_OPENING_WATCH,
     MAX_TARGET_TOLERANCE,
     MAX_TRADES_PER_DAY,
@@ -135,11 +136,41 @@ def get_filters(
         bool,
         Query(description="Rule X8: a win fills at the X5 take-profit (limit order), not the low/high"),
     ] = False,
+    close_book: Annotated[
+        bool,
+        Query(
+            description="Rule X9 (default on): book a win at its candle's close, Wrong if behind the entry"
+        ),
+    ] = True,
+    zone_close: Annotated[
+        bool,
+        Query(description="Rule X10: a win also needs a candle close inside the target's ±15 range"),
+    ] = False,
+    wick_stop: Annotated[
+        bool,
+        Query(description="Rule X11: a wick reaching the wrong line exits at that candle's close"),
+    ] = False,
+    max_loss: Annotated[
+        float,
+        Query(ge=0, le=MAX_LOSS, description="Rule X12: hard stop this many pts from the entry (0 = off)"),
+    ] = 0.0,
 ) -> EntryFilters:
     if entry_min is not None and entry_max is not None and entry_min > entry_max:
         raise HTTPException(status_code=422, detail="entry_min must not be above entry_max")
     return EntryFilters(
-        trend, entry_min, entry_max, max_trades, confirm, rearm, quick_exit, close_exit, limit_fill
+        trend,
+        entry_min,
+        entry_max,
+        max_trades,
+        confirm,
+        rearm,
+        quick_exit,
+        close_exit,
+        limit_fill,
+        close_book,
+        zone_close,
+        wick_stop,
+        max_loss,
     )
 
 

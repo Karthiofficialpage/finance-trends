@@ -100,6 +100,9 @@ def _params(p: Params) -> WorkingParams:
         confirm=p.confirm,
         max_loss=p.max_loss,
         min_reward=p.min_reward,
+        close_book=p.close_book,
+        zone_close=p.zone_close,
+        wick_stop=p.wick_stop,
     )
 
 
@@ -263,6 +266,34 @@ def rules(p: Params) -> WorkingRules:
                     id="X6",
                     title=f"Max loss: {_n(p.max_loss)} points" if p.max_loss else "Max loss: off",
                     text=_max_loss_text(p),
+                ),
+                WorkingRule(
+                    id="X7",
+                    title=f"Book at the close: {'on' if p.close_book else 'off'}",
+                    text="A win is booked at the close of the candle that reached the take-profit, "
+                    "the price a trade managed after each close actually gets. If that close is behind "
+                    "the entry, it is a stop (a loss)."
+                    if p.close_book
+                    else "A win is booked at the take-profit itself. Switch it on to book wins at the "
+                    "candle's close instead.",
+                ),
+                WorkingRule(
+                    id="X8",
+                    title=f"Body in the target's range: {'on' if p.zone_close else 'off'}",
+                    text=f"A wick reaching the take-profit is not enough: the candle must also close "
+                    f"inside the target's ±{b} range or beyond. A signal whose close is already there "
+                    "is skipped."
+                    if p.zone_close
+                    else "A wick reaching the take-profit is enough for a win.",
+                ),
+                WorkingRule(
+                    id="X9",
+                    title=f"Wick stop: {'on' if p.wick_stop else 'off'}",
+                    text="A candle whose high (sell) or low (buy) reaches the stop line closes the trade at "
+                    "its close, without waiting for a close across the line. A target win on that candle "
+                    "comes first."
+                    if p.wick_stop
+                    else "Only a close at or across the stop line stops the trade out (X2).",
                 ),
             ],
         ),

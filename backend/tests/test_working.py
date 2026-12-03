@@ -170,3 +170,37 @@ def test_min_reward_skips_a_close_target() -> None:
     assert trades == [] and [k.rule for k in skips] == ["E7"]
     trades, _ = run(bars([*OPEN, SELL]), ANCHOR, Params(watch=0, min_reward=34))
     assert len(trades) == 1
+
+
+def test_x7_books_a_win_at_the_close() -> None:
+    # the wick reaches the target 40, the candle closes at 50
+    [t], _ = run(bars([*OPEN, SELL, (74, 74, 40, 50)]), ANCHOR, Params(watch=0, close_book=True))
+    assert (t.outcome, t.exit_price, t.points, t.exit_rule) == (Outcome.TARGET, 50, 24, "X7")
+
+
+def test_x7_a_touch_that_closes_behind_the_entry_is_a_stop() -> None:
+    p = Params(watch=0, near=25, close_book=True)  # take-profit 65: the wick reaches it, the close is 80
+    [t], _ = run(bars([*OPEN, (80, 80, 69, 70), (70, 82, 60, 80)]), ANCHOR, p)
+    assert (t.outcome, t.exit_price, t.points, t.exit_rule) == (Outcome.STOP, 80, -10, "X7")
+
+
+def test_x8_needs_a_close_inside_the_target_range() -> None:
+    # target 40, range up to 55: both candles wick to 40; the 1st closes at 60, the 2nd at 54
+    rows = [*OPEN, SELL, (74, 74, 40, 60), (60, 60, 40, 54)]
+    [t], _ = run(bars(rows), ANCHOR, Params(watch=0, zone_close=True))
+    assert (t.outcome, t.exit_time.minute, t.exit_price) == (Outcome.TARGET, 19, 40)
+    [b], _ = run(bars(rows), ANCHOR, Params(watch=0, zone_close=True, close_book=True))
+    assert (b.exit_price, b.points) == (54, 20)
+
+
+def test_x8_skips_a_signal_already_inside_the_target_range() -> None:
+    trades, skips = run(
+        bars([*OPEN, (80, 80, 53, 54), (54, 56, 50, 52)]), ANCHOR, Params(watch=0, zone_close=True)
+    )
+    assert trades == [] and [k.rule for k in skips] == ["X8"]
+
+
+def test_x9_a_wick_through_the_stop_exits_at_the_close() -> None:
+    rows = [*OPEN, SELL, (74, 95, 70, 80), (80, 82, 78, 79)]
+    [t], _ = run(bars(rows), ANCHOR, Params(watch=0, wick_stop=True))
+    assert (t.outcome, t.exit_price, t.points, t.exit_rule) == (Outcome.STOP, 80, -6, "X9")

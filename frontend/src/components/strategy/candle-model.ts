@@ -8,10 +8,13 @@ const TONE = {
   eod: "border-eod/40 bg-eod/10 text-eod",
 } as const;
 
-/** The replay engine's rule IDs: X1 right, X2 wrong, X3 end of day; X6 quick exit and X7 close exit. */
+/** The replay engine's rule IDs: X1 right, X2 wrong, X3 end of day; X6 quick exit, X7/X10 close exits, X9 booked at
+ * the close, X11 wick stop. */
 function result(t: Trade) {
   if (t.exit_rule === "X6") return { label: "Quick exit", rule: "X6", className: TONE.failed };
-  const rule = t.exit_rule === "X7" ? "X7" : { target: "X1", failed: "X2", eod: "X3" }[t.outcome];
+  if (t.exit_rule === "X11") return { label: "Wick stop", rule: "X11", className: TONE.failed };
+  if (t.exit_rule === "X12") return { label: "Max loss", rule: "X12", className: TONE.failed };
+  const rule = t.exit_rule && ["X7", "X9", "X10"].includes(t.exit_rule) ? t.exit_rule : { target: "X1", failed: "X2", eod: "X3" }[t.outcome];
   return { label: OUTCOME_LABEL[t.outcome], rule, className: TONE[t.outcome] };
 }
 

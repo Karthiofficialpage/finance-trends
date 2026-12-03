@@ -60,13 +60,19 @@ type Props = {
   x6Rule?: Rule;
   x7Rule?: Rule;
   x8Rule?: Rule;
+  x9Rule?: Rule;
+  x10Rule?: Rule;
+  x11Rule?: Rule;
+  x12Rule?: Rule;
 };
 
 /** E8 windows offered in the picker (pts past the level); the one in the URL is added when it is not listed. */
 const WINDOWS = ["", "15-20", "17-25", "17-30", "20-30"];
 const DAILY_LIMITS = [0, 1, 2, 3, 5];
+/** X12 max-loss stops offered in the picker (pts from the entry, 0 = off); the one in the URL is added when not listed. */
+const MAX_LOSSES = [0, 5, 8, 10, 12, 15, 20, 25, 30];
 
-export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule, x6Rule, x7Rule, x8Rule }: Props) {
+export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule, x6Rule, x7Rule, x8Rule, x9Rule, x10Rule, x11Rule, x12Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const go = (rs: string, n: StrategyOpts) =>
@@ -330,6 +336,64 @@ export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts,
           <span className="font-mono text-muted-foreground">X8</span> Limit fill
         </Label>
         <RuleInfo id="X8" rule={x8Rule} state={opts.lf ? "On" : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Switch
+          id="x9"
+          size="sm"
+          checked={opts.cb}
+          onCheckedChange={(cb) => go(current, { ...opts, cb })}
+          aria-label="X9 book wins at the candle close"
+        />
+        <Label htmlFor="x9" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">X9</span> Book at close
+        </Label>
+        <RuleInfo id="X9" rule={x9Rule} state={opts.cb ? "On" : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Switch
+          id="x10"
+          size="sm"
+          checked={opts.zc}
+          onCheckedChange={(zc) => go(current, { ...opts, zc })}
+          aria-label="X10 body in the target's range"
+        />
+        <Label htmlFor="x10" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">X10</span> Body in target range
+        </Label>
+        <RuleInfo id="X10" rule={x10Rule} state={opts.zc ? "On" : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Switch
+          id="x11"
+          size="sm"
+          checked={opts.ws}
+          onCheckedChange={(ws) => go(current, { ...opts, ws })}
+          aria-label="X11 wick stop"
+        />
+        <Label htmlFor="x11" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">X11</span> Wick stop
+        </Label>
+        <RuleInfo id="X11" rule={x11Rule} state={opts.ws ? "On" : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="x12" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">X12</span> Max loss
+        </Label>
+        <NativeSelect
+          id="x12"
+          size="sm"
+          value={String(opts.ml)}
+          onChange={(e) => go(current, { ...opts, ml: Number(e.target.value) })}
+          aria-label="X12 max-loss stop in points from the entry"
+        >
+          {[...new Set([...MAX_LOSSES, opts.ml])].sort((a, b) => a - b).map((n) => (
+            <NativeSelectOption key={n} value={String(n)}>
+              {n === 0 ? "Off" : `${n} pts`}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <RuleInfo id="X12" rule={x12Rule} state={opts.ml > 0 ? `${opts.ml} pts` : "Off"} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Label htmlFor="scalp" className="text-sm font-normal">

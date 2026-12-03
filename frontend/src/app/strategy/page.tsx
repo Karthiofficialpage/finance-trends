@@ -59,8 +59,8 @@ export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
 }
 
 async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchParams">) {
-  const { day, rules, x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, cx, lf, scalp } = await searchParams;
-  const params = { x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, cx, lf };
+  const { day, rules, x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, cx, lf, cb, zc, ws, ml, scalp } = await searchParams;
+  const params = { x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, cx, lf, cb, zc, ws, ml };
   // a bare /strategy (or /strategy?day=... / ?scalp=...) opens with the strategy adopted in the Strategy lab, if any
   const [adoptedGrid, adoptedScalp] = await Promise.all([getAdopted(), getAdoptedScalp()]);
   const adopted = hasOptsParams({ ...params, rules }) ? null : adoptedGrid;
@@ -133,6 +133,10 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
           x6Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "X6")}
           x7Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "X7")}
           x8Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "X8")}
+          x9Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "X9")}
+          x10Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "X10")}
+          x11Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "X11")}
+          x12Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "X12")}
         />
         {(adopted || adoptedScalp?.id === scalpId) && (
           <p className="text-sm text-muted-foreground">
@@ -298,7 +302,7 @@ function Compare({
           {opts.on ? `on (±${opts.pts} pts)` : "off"} and E4 opening watch is{" "}
           {opts.watch > 0 ? `${opts.watch} min` : "off"}, E5 fair value gap is {opts.fvg ? "on" : "off"} and E6 wait after a
           failure is {opts.fw ? "on" : "off"} for all.
-          {(opts.trend || opts.emin !== null || opts.emax !== null || opts.maxn > 0 || opts.conf !== "off" || opts.rearm || opts.qx || opts.cx || opts.lf) &&
+          {(opts.trend || opts.emin !== null || opts.emax !== null || opts.maxn > 0 || opts.conf !== "off" || opts.rearm || opts.qx || opts.cx || opts.lf || !opts.cb || opts.zc || opts.ws || opts.ml > 0) &&
             ` Entry filters for all: ${optsLabel({ ...opts, on: false, watch: 0, fvg: false, fw: false })}.`}
         </CardDescription>
         <CardAction>

@@ -29,6 +29,8 @@ export const FVG_LOOKBACK = 2;
 export const MAX_ENTRY_DISTANCE = 100;
 /** E9: the largest daily limit the API and UIs accept. */
 export const MAX_TRADES_PER_DAY = 20;
+/** X12: the largest max-loss distance the API and UIs accept. */
+export const MAX_LOSS = 100;
 /** E12: no new entries from this time of day (minutes, IST): 15:00. Candles after it still show. */
 export const ENTRY_CUTOFF = 15 * 60;
 
@@ -47,6 +49,10 @@ export type EntryFilters = {
   quickExit?: boolean; // X6: close if the candle after the entry closes against the trade (missing = off)
   closeExit?: boolean; // X7: a win needs a close at/past the X5 range; exit still at the low/high (missing = off)
   limitFill?: boolean; // X8: a win fills at the take-profit (limit order), not the low/high (missing = off)
+  closeBook?: boolean; // X9: a win is booked at its candle's close; Wrong if behind the entry (missing = off)
+  zoneClose?: boolean; // X10: a win also needs a close inside the target's ±15 range (missing = off)
+  wickStop?: boolean; // X11: a wick reaching the wrong line exits at that candle's close (missing = off)
+  maxLoss?: number; // X12: a resting stop order this many pts from the entry (missing or 0 = off)
 };
 export const NO_FILTERS: EntryFilters = {
   trend: false,
@@ -58,6 +64,10 @@ export const NO_FILTERS: EntryFilters = {
   quickExit: false,
   closeExit: false,
   limitFill: false,
+  closeBook: false,
+  zoneClose: false,
+  wickStop: false,
+  maxLoss: 0,
 };
 
 /** E5: the direction of the fair value gap the 3 candles j-2..j leave, if any. */
@@ -227,12 +237,17 @@ export function runDay(
   const quickExit = filters.quickExit ?? false; // X6
   const closeExit = filters.closeExit ?? false; // X7
   const limitFill = filters.limitFill ?? false; // X8
-  const guard = closeExit || limitFill; // X7/X8: skip entries whose take-profit is not beyond the entry
-  const room = guard ? tol : 0; // off: only a close already at/past the target itself blocks (E10)
+  const closeBook = filters.closeBook ?? false; // X9
+  const zoneClose = filters.zoneClose ?? false; // X10
+  const wickStop = filters.wickStop ?? false; // X11
+  const maxLoss = filters.maxLoss ?? 0; // X12
+  const guard = closeExit || limitFill || zoneClose; // X7/X8/X10: skip entries with no room to win
+  // off: only a close already at/past the target itself blocks (E10); X10 needs room to the ±15 range
+  const room = Math.max(closeExit || limitFill ? tol : 0, zoneClose ? TRIGGER : 0);
   const spent = new Map<string, [Side, number, number]>(); // E11: won E1 trades' (side, level) -> exit candle
   let pending: [Side, number, number] | null = null; // E10: (side, level, trigger candle) to decide
 
-  const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"], exitRule?: "X6" | "X7") => {
+  const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"], exitRule?: Trade["exitRule"]) => {
     trades.push({
       side: t.side,
       level: t.level,
@@ -261,19 +276,37 @@ export function runDay(
       const down = cur.side === "down";
       const tp = takeProfit(cur.side, cur.target, tol); // X5: the edge of the near-miss range
       // X7: the close, not the wick, must reach the take-profit
-      const hit = closeExit ? (down ? c[i] <= tp : c[i] >= tp) : down ? lo[i] <= tp : h[i] >= tp;
+      let hit = closeExit ? (down ? c[i] <= tp : c[i] >= tp) : down ? lo[i] <= tp : h[i] >= tp;
+      // X10: and the close must be inside the target's ±15 range (or beyond)
+      if (zoneClose) hit = hit && (down ? c[i] <= cur.target + TRIGGER : c[i] >= cur.target - TRIGGER);
       const failed = cur.side === "down" ? c[i] > cur.level : c[i] < cur.level;
+      const wicked = wickStop && (down ? h[i] >= cur.level : lo[i] <= cur.level); // X11
       const entryClose = c[cur.entryI];
       const quick = quickExit && i === cur.entryI + 1 && (down ? c[i] > entryClose : c[i] < entryClose);
-      if (hit) {
+      // X12: a resting stop order `maxLoss` pts from the entry, filled when a wick reaches it
+      const hard = maxLoss > 0 ? (down ? entryClose + maxLoss : entryClose - maxLoss) : null;
+      if (hard !== null && (down ? h[i] >= hard : lo[i] <= hard)) {
+        // first: a candle touching it and the take-profit counts as the stop; a gap past it fills at the open
+        closeTrade(cur, i, down ? Math.max(hard, o[i]) : Math.min(hard, o[i]), "failed", "X12");
+        if (failWait) {
+          // E6
+          const mid = cur.rule === "E1" ? cur.level : c[cur.entryI];
+          retouch = [mid - GRID, mid + GRID];
+        }
+        cur = null;
+        exited = true;
+      } else if (hit) {
         // X8: a resting limit order fills at the take-profit; else X5 (and X7): that low/high, capped at the target
-        const fill = limitFill ? tp : down ? Math.max(lo[i], cur.target) : Math.min(h[i], cur.target);
-        closeTrade(cur, i, fill, "target", closeExit ? "X7" : undefined); // X1/X5 (and X4: target wins a same-candle tie)
+        // X9 (first): booked at the close, as a trade managed after each close gets it
+        const fill = closeBook ? c[i] : limitFill ? tp : down ? Math.max(lo[i], cur.target) : Math.min(h[i], cur.target);
+        const gain = down ? c[cur.entryI] - fill : fill - c[cur.entryI];
+        if (closeBook && gain < 0) closeTrade(cur, i, fill, "failed", "X9"); // X9: the close is behind the entry
+        else closeTrade(cur, i, fill, "target", zoneClose ? "X10" : closeExit ? "X7" : closeBook ? "X9" : undefined); // X1/X5 (and X4)
         if (rearm && cur.rule === "E1") spent.set(`${cur.side}|${cur.level}`, [cur.side, cur.level, i]); // E11
         cur = null;
         exited = true;
-      } else if (failed) {
-        closeTrade(cur, i, c[i], "failed"); // X2
+      } else if (failed || wicked) {
+        closeTrade(cur, i, c[i], "failed", failed ? undefined : "X11"); // X2, or X11: a wick reached the wrong line
         if (failWait) {
           // E6
           const mid = cur.rule === "E1" ? cur.level : c[cur.entryI];
@@ -470,9 +503,9 @@ export function runDay(
       continue;
     }
     const target = side === "down" ? level - GRID : level + GRID;
-    if (guard && !hasRoom(side, c[i], target, tol)) {
-      // X7/X8: the take-profit is not beyond the entry
-      skip(side, level, i, "X5", `Take-profit ${fmt(takeProfit(side, target, tol))} is not beyond the entry ${fmt(c[i])}`);
+    if (guard && !hasRoom(side, c[i], target, room)) {
+      // X7/X8/X10: the take-profit is not beyond the entry
+      skip(side, level, i, "X5", `Take-profit ${fmt(takeProfit(side, target, room))} is not beyond the entry ${fmt(c[i])}`);
       continue;
     }
     cur = { side, level, target, entryI: i, rule: "E1" };

@@ -3,6 +3,7 @@ import {
   type ConfirmMode,
   type EntryFilters,
   MAX_ENTRY_DISTANCE,
+  MAX_LOSS,
   MAX_OPENING_WATCH,
   MAX_TARGET_TOLERANCE,
   MAX_TRADES_PER_DAY,
@@ -33,6 +34,10 @@ export type StrategyOpts = {
   qx: boolean; // X6 quick exit when the next candle closes against the trade
   cx: boolean; // X7 a win needs a candle close at/past the take-profit
   lf: boolean; // X8 a win fills at the take-profit (limit order), not the low/high
+  cb: boolean; // X9 a win is booked at its candle's close (on by default)
+  zc: boolean; // X10 a win needs a close inside the target's ±15 range
+  ws: boolean; // X11 a wick reaching the wrong line exits at the close
+  ml: number; // X12 a resting stop order this many pts from the entry (0 = off)
   scalp: ScalpId; // the scalp preset the replay page shows next to the grid
 };
 
@@ -68,6 +73,10 @@ export const DEFAULT_OPTS: StrategyOpts = {
   qx: false,
   cx: false,
   lf: false,
+  cb: true,
+  zc: false,
+  ws: false,
+  ml: 0,
   scalp: DEFAULT_SCALP,
 };
 
@@ -82,6 +91,10 @@ export const filtersOf = (o: StrategyOpts): EntryFilters => ({
   quickExit: o.qx,
   closeExit: o.cx,
   limitFill: o.lf,
+  closeBook: o.cb,
+  zoneClose: o.zc,
+  wickStop: o.ws,
+  maxLoss: o.ml,
 });
 
 /** E10 choices for the pickers: [mode, label]. */
@@ -99,6 +112,12 @@ export const parseConfirm = (v: unknown): ConfirmMode =>
 export function clampEntry(pts: number | null): number | null {
   if (pts === null || !Number.isFinite(pts)) return null;
   return Math.min(MAX_ENTRY_DISTANCE, Math.max(0, Math.round(pts * 2) / 2));
+}
+
+/** X12 max loss: 0 (off) to MAX_LOSS pts, in half points. */
+export function clampMaxLoss(pts: number): number {
+  if (!Number.isFinite(pts)) return 0;
+  return Math.min(MAX_LOSS, Math.max(0, Math.round(pts * 2) / 2));
 }
 
 /** E9 entries a day: whole numbers 0 (no limit) to MAX_TRADES_PER_DAY. */
@@ -147,10 +166,14 @@ export type OptsParams = {
   qx?: unknown;
   cx?: unknown;
   lf?: unknown;
+  cb?: unknown;
+  zc?: unknown;
+  ws?: unknown;
+  ml?: unknown;
   scalp?: unknown;
 };
 
-/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>`, `conf=same|follow`, `rearm=on`, `qx=on`, `cx=on`, `lf=on` and `scalp=<id>`. */
+/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>`, `conf=same|follow`, `rearm=on`, `qx=on`, `cx=on`, `lf=on`, `cb=off`, `zc=on`, `ws=on`, `ml=<pts>` and `scalp=<id>`. */
 export function parseOpts(p: OptsParams): StrategyOpts {
   const [emin, emax] = parseWindow(p.win);
   return {
@@ -168,6 +191,10 @@ export function parseOpts(p: OptsParams): StrategyOpts {
     qx: p.qx === "on",
     cx: p.cx === "on",
     lf: p.lf === "on",
+    cb: p.cb !== "off",
+    zc: p.zc === "on",
+    ws: p.ws === "on",
+    ml: clampMaxLoss(num(p.ml, 0)),
     scalp: parseScalp(p.scalp) ?? DEFAULT_SCALP,
   };
 }
@@ -197,6 +224,10 @@ export function strategyHref(day: string | null, ruleset: string, opts: Strategy
   if (opts.qx) q.set("qx", "on");
   if (opts.cx) q.set("cx", "on");
   if (opts.lf) q.set("lf", "on");
+  if (!opts.cb) q.set("cb", "off");
+  if (opts.zc) q.set("zc", "on");
+  if (opts.ws) q.set("ws", "on");
+  if (opts.ml > 0) q.set("ml", String(opts.ml));
   if (opts.scalp !== DEFAULT_SCALP) q.set("scalp", opts.scalp);
   return `/strategy?${q}` as const;
 }
@@ -246,10 +277,15 @@ export const quickExitLabel = (n: StrategyOpts) => (n.qx ? "X6 quick exit" : "")
 export const closeExitLabel = (n: StrategyOpts) => (n.cx ? "X7 close in range" : "");
 /** Short label, "X8 limit fill" (or "" when switched off). */
 export const limitFillLabel = (n: StrategyOpts) => (n.lf ? "X8 limit fill" : "");
+/** Short labels for X9-X11 (or "" when switched off). */
+export const closeBookLabel = (n: StrategyOpts) => (n.cb ? "" : "X9 off (wins at the low/high)");
+export const zoneCloseLabel = (n: StrategyOpts) => (n.zc ? "X10 body in target range" : "");
+export const wickStopLabel = (n: StrategyOpts) => (n.ws ? "X11 wick stop" : "");
+export const maxLossLabel = (n: StrategyOpts) => (n.ml > 0 ? `X12 max loss ${n.ml}` : "");
 
 /** Every active option's short label, e.g. "X5 ±2 + E4 30 min + E7 trend". */
 export const optsLabel = (n: StrategyOpts) =>
-  [nearMissLabel(n), watchLabel(n), fvgLabel(n), failWaitLabel(n), trendLabel(n), windowLabel(n), maxTradesLabel(n), confirmLabel(n), rearmLabel(n), quickExitLabel(n), closeExitLabel(n), limitFillLabel(n)]
+  [nearMissLabel(n), watchLabel(n), fvgLabel(n), failWaitLabel(n), trendLabel(n), windowLabel(n), maxTradesLabel(n), confirmLabel(n), rearmLabel(n), quickExitLabel(n), closeExitLabel(n), limitFillLabel(n), closeBookLabel(n), zoneCloseLabel(n), wickStopLabel(n), maxLossLabel(n)]
     .filter(Boolean)
     .join(" + ");
 
@@ -269,6 +305,10 @@ export const labOpts = (c: LabConfig): StrategyOpts => ({
   qx: c.quick_exit ?? false,
   cx: c.close_exit ?? false,
   lf: c.limit_fill ?? false,
+  cb: c.close_book ?? true,
+  zc: c.zone_close ?? false,
+  ws: c.wick_stop ?? false,
+  ml: c.max_loss ?? 0,
   scalp: DEFAULT_SCALP,
 });
 
@@ -284,6 +324,10 @@ export const x5Query = (n: StrategyOpts) =>
   (n.qx ? "&quick_exit=true" : "") +
   (n.cx ? "&close_exit=true" : "") +
   (n.lf ? "&limit_fill=true" : "") +
+  `&close_book=${n.cb}` +
+  (n.zc ? "&zone_close=true" : "") +
+  (n.ws ? "&wick_stop=true" : "") +
+  (n.ml > 0 ? `&max_loss=${n.ml}` : "") +
   (n.emin !== null ? `&entry_min=${n.emin}` : "") +
   (n.emax !== null ? `&entry_max=${n.emax}` : "");
 

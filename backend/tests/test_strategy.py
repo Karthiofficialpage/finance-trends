@@ -589,3 +589,59 @@ def test_x7_wins_on_a_close_in_the_range_and_exits_at_the_wick_low() -> None:
     assert (t.outcome, t.exit_price, t.exit_rule, t.points) == (Outcome.TARGET, 58, "X7", 16)
     (x,) = run_day(bars, near_miss=25, close_exit=True, limit_fill=True).trades  # type: ignore[union-attr]
     assert (x.exit_price, x.points) == (65, 9)  # with X8: at the take-profit
+
+
+def test_x9_books_a_win_at_the_candle_close() -> None:
+    (t,) = run_day(_day([*X78_HEAD, (74, 74, 50, 70)]), near_miss=25, close_book=True).trades  # type: ignore[union-attr]
+    assert (t.outcome, t.exit_rule, t.exit_price, t.points) == (Outcome.TARGET, "X9", 70, 4)
+
+
+def test_x9_a_touch_that_closes_behind_the_entry_is_wrong() -> None:
+    (t,) = run_day(_day([*X78_HEAD, (74, 82, 50, 80)]), near_miss=25, close_book=True).trades  # type: ignore[union-attr]
+    assert (t.outcome, t.exit_rule, t.exit_price, t.points) == (Outcome.FAILED, "X9", 80, -6)
+
+
+def test_x10_needs_a_close_inside_the_target_range() -> None:
+    # target 40, its range reaches 55: the 1st candle wicks into it but closes at 60, the 2nd closes at 54
+    bars = _day([*X78_HEAD, (74, 74, 50, 60), (60, 60, 52, 54)])
+    (t,) = run_day(bars, near_miss=25, zone_close=True).trades  # type: ignore[union-attr]
+    assert (t.outcome, t.exit_rule, t.exit_time.minute, t.exit_price) == (Outcome.TARGET, "X10", 19, 52)
+    (b,) = run_day(bars, near_miss=25, zone_close=True, close_book=True).trades  # type: ignore[union-attr]
+    assert (b.exit_price, b.points, b.take_profit) == (54, 20, 55)
+
+
+def test_x10_skips_an_entry_already_inside_the_target_range() -> None:
+    bars = _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 53, 54), (54, 56, 50, 52)])
+    res = run_day(bars, zone_close=True)
+    assert res is not None and res.trades == []
+    assert [(s.rule, s.side) for s in res.skipped] == [("X5", Side.DOWN)]
+
+
+def test_x11_a_wick_through_the_wrong_line_exits_at_the_close() -> None:
+    bars = _day([*X78_HEAD, (74, 91, 70, 85), (85, 86, 80, 82)])
+    (t,) = run_day(bars, wick_stop=True).trades  # type: ignore[union-attr]
+    assert (t.outcome, t.exit_rule, t.exit_price, t.points) == (Outcome.FAILED, "X11", 85, -11)
+    (o,) = run_day(bars).trades  # type: ignore[union-attr]  # off: the close stayed below 90, so it runs on
+    assert o.outcome is Outcome.EOD
+
+
+def test_x11_a_target_touch_on_the_same_candle_still_wins() -> None:
+    (t,) = run_day(_day([*X78_HEAD, (74, 91, 38, 85)]), wick_stop=True).trades  # type: ignore[union-attr]
+    assert t.outcome is Outcome.TARGET
+
+
+def test_x12_a_wick_reaching_the_max_loss_stops_the_trade_there() -> None:
+    # DOWN from 74: the stop order sits at 84; the wick reaches 86 but the candle closes at 80
+    bars = _day([*X78_HEAD, (74, 86, 72, 80), (80, 81, 78, 79)])
+    (t,) = run_day(bars, max_loss=10).trades  # type: ignore[union-attr]
+    assert (t.outcome, t.exit_rule, t.exit_price, t.points) == (Outcome.FAILED, "X12", 84, -10)
+
+
+def test_x12_fills_at_the_open_when_price_gaps_past_the_stop() -> None:
+    (t,) = run_day(_day([*X78_HEAD, (87, 88, 85, 86)]), max_loss=10).trades  # type: ignore[union-attr]
+    assert (t.exit_price, t.points) == (87, -13)
+
+
+def test_x12_a_candle_touching_the_stop_and_the_target_counts_as_the_stop() -> None:
+    (t,) = run_day(_day([*X78_HEAD, (74, 85, 38, 60)]), max_loss=10).trades  # type: ignore[union-attr]
+    assert (t.outcome, t.exit_rule) == (Outcome.FAILED, "X12")

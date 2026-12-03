@@ -105,6 +105,10 @@ def _result(
         f.quick_exit,
         f.close_exit,
         f.limit_fill,
+        f.close_book,
+        f.zone_close,
+        f.wick_stop,
+        f.max_loss,
     )
 
 
@@ -261,6 +265,10 @@ def day_detail(
             quick_exit=filters.quick_exit,
             close_exit=filters.close_exit,
             limit_fill=filters.limit_fill,
+            close_book=filters.close_book,
+            zone_close=filters.zone_close,
+            wick_stop=filters.wick_stop,
+            max_loss=filters.max_loss,
         ),
         levels=levels,
         bars=[
@@ -308,6 +316,10 @@ def month_summary(
         quick_exit=filters.quick_exit,
         close_exit=filters.close_exit,
         limit_fill=filters.limit_fill,
+        close_book=filters.close_book,
+        zone_close=filters.zone_close,
+        wick_stop=filters.wick_stop,
+        max_loss=filters.max_loss,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),

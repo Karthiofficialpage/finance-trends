@@ -50,6 +50,9 @@ def test_setup_and_default_levels(client: TestClient) -> None:
         "confirm": "off",
         "max_loss": 0,
         "min_reward": 0,
+        "close_book": False,
+        "zone_close": False,
+        "wick_stop": False,
     }
     s = body["setup"]
     assert (s["first"]["color"], s["second"]["color"]) == ("red", "green")
@@ -109,6 +112,9 @@ def test_rules_fill_in_numbers(client: TestClient) -> None:
         "X4",
         "X5",
         "X6",
+        "X7",
+        "X8",
+        "X9",
     ]
     assert "40 points" in body["stages"][1]["rules"][0]["text"]
     assert body["defaults"]["grid"] == 50 and body["defaults"]["band"] == 15

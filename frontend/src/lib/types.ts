@@ -17,7 +17,7 @@ export type Trade = {
   points: number;
   minutes: number;
   rule: string;
-  exit_rule?: string; // "X6" quick exit, "X7" close in the take-profit range
+  exit_rule?: string; // "X6" quick exit, "X7" close in range, "X9" booked at the close, "X10" close in the target's range, "X11" wick stop
   take_profit?: number; // X7/X8: the price that makes a win (the target when both are off)
 };
 
@@ -78,6 +78,10 @@ export type DayDetail = {
     quick_exit?: boolean; // X6 quick exit
     close_exit?: boolean; // X7
     limit_fill?: boolean; // X8
+    close_book?: boolean; // X9
+    zone_close?: boolean; // X10
+    wick_stop?: boolean; // X11
+    max_loss?: number; // X12
   };
   levels: number[];
   bars: Bar[];
@@ -136,6 +140,10 @@ export type MonthSummary = {
   quick_exit?: boolean; // X6
   close_exit?: boolean; // X7
   limit_fill?: boolean; // X8
+  close_book?: boolean; // X9
+  zone_close?: boolean; // X10
+  wick_stop?: boolean; // X11
+  max_loss?: number; // X12
   month: string;
   days: DaySummary[];
   trades: number;
@@ -220,6 +228,10 @@ export type LabConfig = {
   quick_exit?: boolean;
   close_exit?: boolean; // X7
   limit_fill?: boolean; // X8
+  close_book?: boolean; // X9
+  zone_close?: boolean; // X10
+  wick_stop?: boolean; // X11
+  max_loss?: number; // X12
 };
 
 /** Whole-history results of one option set, after costs, with wins booked at the take-profit limit price. */
@@ -322,6 +334,12 @@ export type WorkingParams = {
   max_loss: number;
   /** E7: skip entries whose take-profit is closer than this (0 = off) */
   min_reward: number;
+  /** X7: book a win at its candle's close (a stop if behind the entry) */
+  close_book: boolean;
+  /** X8: a win also needs a close inside the target's range */
+  zone_close: boolean;
+  /** X9: a wick reaching the stop exits at that candle's close */
+  wick_stop: boolean;
 };
 
 export type WorkingTrade = {

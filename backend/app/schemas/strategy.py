@@ -87,6 +87,10 @@ class StrategyRules(BaseModel):
     quick_exit: bool = False  # X6: close if the candle after the entry closes against the trade
     close_exit: bool = False  # X7: a win needs a close at/past the take-profit
     limit_fill: bool = False  # X8: a win fills at the take-profit, not the low/high
+    close_book: bool = False  # X9: a win is booked at its candle's close
+    zone_close: bool = False  # X10: a win needs a close inside the target's ±15 range
+    wick_stop: bool = False  # X11: a wick reaching the wrong line exits at the close
+    max_loss: float = 0.0  # X12: hard stop this many pts from the entry (0 = off)
 
 
 class RuleSetOut(BaseModel):
@@ -177,6 +181,10 @@ class MonthSummary(BaseModel):
     quick_exit: bool = False  # X6
     close_exit: bool = False  # X7: a win needs a close at/past the take-profit
     limit_fill: bool = False  # X8: a win fills at the take-profit, not the low/high
+    close_book: bool = False  # X9: a win is booked at its candle's close
+    zone_close: bool = False  # X10: a win needs a close inside the target's ±15 range
+    wick_stop: bool = False  # X11: a wick reaching the wrong line exits at the close
+    max_loss: float = 0.0  # X12: hard stop this many pts from the entry (0 = off)
     month: str
     days: list[DaySummary]
     trades: int
@@ -227,6 +235,10 @@ class LabConfigOut(BaseModel):
     quick_exit: bool = False
     close_exit: bool = False  # X7: a win needs a close at/past the take-profit
     limit_fill: bool = False  # X8: a win fills at the take-profit, not the low/high
+    close_book: bool = False  # X9: a win is booked at its candle's close
+    zone_close: bool = False  # X10: a win needs a close inside the target's ±15 range
+    wick_stop: bool = False  # X11: a wick reaching the wrong line exits at the close
+    max_loss: float = 0.0  # X12: hard stop this many pts from the entry (0 = off)
 
 
 class EquityPoint(BaseModel):

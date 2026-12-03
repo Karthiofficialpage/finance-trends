@@ -156,6 +156,24 @@ export function LabBuilder({ rulesets, initialRuleset, initialOpts, cost, since,
           <Toggle id="b-x6" code="X6" label="Quick exit (next candle against)" checked={opts.qx} onChange={(qx) => set({ qx })} />
           <Toggle id="b-x7" code="X7" label="Close in the take-profit range" checked={opts.cx} onChange={(cx) => set({ cx })} />
           <Toggle id="b-x8" code="X8" label="Limit-order fill at the take-profit" checked={opts.lf} onChange={(lf) => set({ lf })} />
+          <Toggle id="b-x9" code="X9" label="Book wins at the candle close" checked={opts.cb} onChange={(cb) => set({ cb })} />
+          <Toggle id="b-x10" code="X10" label="Body in the target's ±15 range" checked={opts.zc} onChange={(zc) => set({ zc })} />
+          <Toggle id="b-x11" code="X11" label="Wick stop at the wrong line" checked={opts.ws} onChange={(ws) => set({ ws })} />
+          <label className="flex items-center gap-2 text-sm">
+            <span className="font-mono text-muted-foreground">X12</span> Max loss
+            <select
+              className="rounded-md border bg-background px-2 py-1 text-sm"
+              value={String(opts.ml)}
+              onChange={(e) => set({ ml: Number(e.target.value) })}
+              aria-label="X12 max-loss stop in points"
+            >
+              {[0, 5, 8, 10, 12, 15, 20, 25, 30].map((n) => (
+                <option key={n} value={String(n)}>
+                  {n === 0 ? "Off" : `${n} pts`}
+                </option>
+              ))}
+            </select>
+          </label>
           <Button onClick={run} disabled={pending} className="mt-1 w-fit">
             {pending ? <Spinner /> : <PlayIcon />} {pending ? "Replaying every session…" : "Run backtest"}
           </Button>

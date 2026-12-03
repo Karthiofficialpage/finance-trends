@@ -29,7 +29,10 @@ const sameParams = (w: Want, d: WorkingDay) =>
   w.near === d.params.near &&
   w.confirm === d.params.confirm &&
   w.max_loss === d.params.max_loss &&
-  w.min_reward === d.params.min_reward;
+  w.min_reward === d.params.min_reward &&
+  w.close_book === d.params.close_book &&
+  w.zone_close === d.params.zone_close &&
+  w.wick_stop === d.params.wick_stop;
 
 export function WorkingView({ days, initialDay, initialRules }: Props) {
   const [day, setDay] = useState(initialDay);

@@ -317,7 +317,7 @@ export function WorkingToolbar({ want, setWant, day, days, rules, loading }: Pro
         />
       </ToolRow>
 
-      <ToolRow step={3} title="Exit" rules="X1–X6">
+      <ToolRow step={3} title="Exit" rules="X1–X9">
         <SliderField
           id="near"
           label="Near miss"
@@ -357,6 +357,48 @@ export function WorkingToolbar({ want, setWant, day, days, rules, loading }: Pro
           value="target"
           hint="X3: one candle touches the target and closes at the stop, the target wins. X4: a trade still open at the day's last candle (15:29) closes at its close."
         />
+        <Field orientation="horizontal" className="w-auto gap-2">
+          <Switch id="close-book" size="sm" checked={want.close_book} onCheckedChange={(close_book) => set({ close_book })} />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <FieldLabel
+                htmlFor="close-book"
+                className="flex-none cursor-help font-normal whitespace-nowrap text-muted-foreground"
+              >
+                Book at close
+              </FieldLabel>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-64">X7: a win is booked at the close of the candle that reached the take-profit. A close behind the entry makes it a stop (a loss).</TooltipContent>
+          </Tooltip>
+        </Field>
+        <Field orientation="horizontal" className="w-auto gap-2">
+          <Switch id="zone-close" size="sm" checked={want.zone_close} onCheckedChange={(zone_close) => set({ zone_close })} />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <FieldLabel
+                htmlFor="zone-close"
+                className="flex-none cursor-help font-normal whitespace-nowrap text-muted-foreground"
+              >
+                Body in target range
+              </FieldLabel>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-64">X8: a win also needs the candle to close inside the target’s ± range or beyond. Signals already there are skipped.</TooltipContent>
+          </Tooltip>
+        </Field>
+        <Field orientation="horizontal" className="w-auto gap-2">
+          <Switch id="wick-stop" size="sm" checked={want.wick_stop} onCheckedChange={(wick_stop) => set({ wick_stop })} />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <FieldLabel
+                htmlFor="wick-stop"
+                className="flex-none cursor-help font-normal whitespace-nowrap text-muted-foreground"
+              >
+                Wick stop
+              </FieldLabel>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-64">X9: a wick reaching the stop line exits at the close of that candle, without waiting for a close across it.</TooltipContent>
+          </Tooltip>
+        </Field>
       </ToolRow>
     </Card>
   );

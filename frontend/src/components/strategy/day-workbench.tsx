@@ -259,7 +259,11 @@ export function DayWorkbench({ detail: full, live }: { detail: DayDetail; live?:
               )}
               {price(sel.target)} ·{" "}
               {sel.outcome === "target"
-                ? sel.exit_rule === "X7"
+                ? sel.exit_rule === "X10"
+                  ? `a candle closed inside its ±15 range (X10), exit at ${price(sel.exit_price)}`
+                  : sel.exit_rule === "X9"
+                  ? `reached it, booked at that candle's close ${price(sel.exit_price)} (X9)`
+                  : sel.exit_rule === "X7"
                   ? `a candle closed ${sel.side === "down" ? "at or below" : "at or above"} ${price(sel.take_profit ?? sel.target)} (X7), exit at its ${sel.side === "down" ? "low" : "high"} ${price(sel.exit_price)}`
                   : sel.take_profit !== undefined && sel.take_profit !== sel.target
                   ? `took profit at ${price(sel.take_profit)} (X8)`
@@ -267,6 +271,12 @@ export function DayWorkbench({ detail: full, live }: { detail: DayDetail; live?:
                 : sel.outcome === "failed"
                   ? sel.exit_rule === "X6"
                     ? "X6 quick exit: the next candle closed against it"
+                    : sel.exit_rule === "X9"
+                    ? `touched the take-profit but closed behind the entry, booked at ${price(sel.exit_price)} (X9)`
+                    : sel.exit_rule === "X12"
+                    ? `hit the max-loss stop (X12), out at ${price(sel.exit_price)}`
+                    : sel.exit_rule === "X11"
+                    ? `a wick reached ${price(sel.level)}, out at that candle's close (X11)`
                     : `closed back across ${price(sel.level)}`
                   : "still open at close"}{" "}
               at {hhmm(sel.exit_time)} after {sel.minutes} min ·{" "}

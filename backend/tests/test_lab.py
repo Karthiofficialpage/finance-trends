@@ -25,9 +25,12 @@ LOSS = [*OPEN, (80, 80, 73, 74), (74, 92, 70, 91)]  # DOWN at 90 fails: close 91
 
 def test_wins_are_booked_at_the_limit_price_not_the_candle_low() -> None:
     store = _store({"2026-11-02": WIN})
-    t = replay(store, LabConfig(watch=0))
+    off = LabConfig(watch=0, filters=EntryFilters(close_book=False))  # X9 off
+    t = replay(store, off)
     # the engine exits at the low 41.5 (+32.5 pts); a limit order at 40 + 2 fills at 42: +32
     assert t.tolist() == [[0, 9 * 60 + 17, 32.0, 0]]
+    # X9 on (the default): booked at that candle's close, 45: +29
+    assert replay(store, LabConfig(watch=0)).tolist() == [[0, 9 * 60 + 17, 29.0, 0]]
     # X5 off: 41.5 never touches 40, so the trade is closed at the last close, 45 (X3): +29
     exact = replay(store, LabConfig(tolerance=False, watch=0))
     assert exact.tolist() == [[0, 9 * 60 + 17, 29.0, 2]]
@@ -38,9 +41,9 @@ def test_score_counts_costs_days_and_drawdown() -> None:
     m = score(store, replay(store, LabConfig(watch=0)), cost=1.0)
     assert (m.sessions, m.trades, m.trades_per_day) == (3, 2, 0.67)
     assert m.active_days == pytest.approx(66.7)
-    assert (m.win_rate, m.avg_win, m.avg_loss) == (50.0, 31.0, -18.0)  # +32 - 1, (74 - 91) - 1
-    assert (m.net_points, m.per_trade, m.green_days, m.max_drawdown) == (13.0, 6.5, 50.0, 18.0)
-    assert m.equity == [("2026-11", 13.0)] and m.by_year == [(2026, 13.0)]
+    assert (m.win_rate, m.avg_win, m.avg_loss) == (50.0, 28.0, -18.0)  # +29 (X9 close) - 1, (74 - 91) - 1
+    assert (m.net_points, m.per_trade, m.green_days, m.max_drawdown) == (10.0, 5.0, 50.0, 18.0)
+    assert m.equity == [("2026-11", 10.0)] and m.by_year == [(2026, 10.0)]
     late = score(store, replay(store, LabConfig(watch=0)), cost=1.0, since=date(2026, 11, 3))
     assert (late.sessions, late.trades, late.net_points) == (2, 1, -18.0)
 

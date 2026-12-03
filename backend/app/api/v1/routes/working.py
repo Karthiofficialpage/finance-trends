@@ -57,6 +57,15 @@ def get_params(
             ge=0, le=MAX_MIN_REWARD, description="Rule E7: skip entries whose take-profit is closer (0 = off)"
         ),
     ] = 0.0,
+    close_book: Annotated[
+        bool, Query(description="Rule X7: book a win at its candle's close (a stop if behind the entry)")
+    ] = False,
+    zone_close: Annotated[
+        bool, Query(description="Rule X8: a win also needs a close inside the target's range")
+    ] = False,
+    wick_stop: Annotated[
+        bool, Query(description="Rule X9: a wick reaching the stop exits at that candle's close")
+    ] = False,
 ) -> Params:
     p = Params(
         grid=grid,
@@ -68,6 +77,9 @@ def get_params(
         confirm=confirm,
         max_loss=max_loss,
         min_reward=min_reward,
+        close_book=close_book,
+        zone_close=zone_close,
+        wick_stop=wick_stop,
     )
     try:
         p.check()
