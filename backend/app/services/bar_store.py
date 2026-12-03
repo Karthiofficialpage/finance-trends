@@ -9,6 +9,7 @@ import pandas as pd
 
 from app.core.logging import get_logger
 from app.ml.strategy import DEFAULT_RULESET, OPENING_WATCH, RULESETS, TARGET_TOLERANCE, DayResult, run_day
+from app.services.tradingview import load_tv
 
 logger = get_logger(__name__)
 
@@ -33,18 +34,20 @@ class BarStore:
     @classmethod
     def from_dir(cls, data_dir: Path) -> "BarStore":
         files = sorted(data_dir.glob(PATTERN))
-        if not files:
+        tv = load_tv(data_dir)  # TradingView candles from the extension: loaded last, so they win
+        if not files and tv.empty:
             logger.warning("No bar files matching %s in %s", PATTERN, data_dir)
             empty = pd.DataFrame(columns=["open", "high", "low", "close"], index=pd.DatetimeIndex([]))
             return cls(empty.astype("float64"))
-        bars = pd.concat(pd.read_parquet(f) for f in files)
+        bars = pd.concat([*(pd.read_parquet(f) for f in files), tv])
         store = cls(bars)
         logger.info(
-            "Loaded %s bars, %s days from %s files",
+            "Loaded %s bars, %s days from %s files and %s TradingView candles",
             f"{len(bars):,}",
             len(store.days),
             len(files),
-            extra={"bars": len(bars), "days": len(store.days), "files": len(files)},
+            f"{len(tv):,}",
+            extra={"bars": len(bars), "days": len(store.days), "files": len(files), "tradingview": len(tv)},
         )
         return store
 

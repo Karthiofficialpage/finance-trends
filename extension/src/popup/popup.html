@@ -319,7 +319,14 @@
       <h2>This tab</h2>
       <div id="status">Open a TradingView chart (tradingview.com/chart) on the 1-minute timeframe.</div>
     </section>
-    <footer>Reads the candles already on your TradingView chart. Nothing is sent anywhere. Not trading advice.</footer>
+    <section>
+      <h2>Analysis data</h2>
+      <p class="hint" style="margin-top:0">Sends the closed candles of the day on this chart (09:15-15:29) to the Trend app, so its
+        replay uses exactly these candles instead of Yahoo's. Load a day (or use Replay), then send it.</p>
+      <button id="send" type="button">Send this day to the Trend app</button>
+      <div id="sent" class="hint"></div>
+    </section>
+    <footer>Reads the candles already on your TradingView chart. Candles are sent only when you click Send, and only to the Trend app on this computer (localhost:8000). Not trading advice.</footer>
     <script src="popup.js"></script>
   </body>
 </html>

@@ -40,6 +40,7 @@ from app.services.strategy_view import (
     month_summary,
     rulebook,
 )
+from app.services.tradingview import TvBars
 
 router = APIRouter(prefix="/strategy", tags=["strategy"])
 
@@ -203,6 +204,7 @@ def get_live(request: Request) -> LiveFeed:
 
 @router.get("/live", response_model=LiveOut)
 def get_live_day(
+    request: Request,
     feed: Annotated[LiveFeed, Depends(get_live)],
     ruleset: RuleSetId,
     tolerance: Tolerance = True,
@@ -218,6 +220,8 @@ def get_live_day(
         live = feed.get()
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Yahoo Finance didn't answer: {e}") from e
+    tv: TvBars | None = getattr(request.app.state, "tv", None)
+    closed = tv.overlay(live.closed) if tv is not None else live.closed  # TradingView candles win
     forming = None
     if live.forming is not None and live.forming_time is not None:
         f = live.forming
@@ -230,8 +234,8 @@ def get_live_day(
         )
     detail = None
     session = None
-    if not live.closed.empty:
-        store = BarStore(live.closed)
+    if not closed.empty:
+        store = BarStore(closed)
         session = store.days[-1]
         detail = day_detail(
             store, session, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters, scalp

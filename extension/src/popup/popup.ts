@@ -1,5 +1,5 @@
 import { RULESETS } from "@trend/core/strategy";
-import { clampNearMiss, clampWatch, normalizeSettings, parseWindow, windowValue, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
+import { clampNearMiss, clampWatch, normalizeSettings, parseWindow, windowValue, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type SendResult, type Status } from "../shared";
 
 declare const __BUILD__: string;
 
@@ -165,6 +165,25 @@ function bindToggles() {
     el.addEventListener("change", () => void save({ alerts: { ...settings.alerts, [k]: el.checked } }));
   });
 
+  $<HTMLButtonElement>("#send").addEventListener("click", async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const btn = $<HTMLButtonElement>("#send");
+    if (!tab?.id || !TV_CHART.test(tab.url ?? "")) {
+      showSent({ ok: false, message: "Open your TradingView chart tab first, then send from there." });
+      return;
+    }
+    btn.disabled = true;
+    $("#sent").textContent = "Sending…";
+    try {
+      const r = (await chrome.tabs.sendMessage(tab.id, { type: "trend-send-candles" })) as SendResult | undefined;
+      showSent(r ?? { ok: false, message: "No answer from the chart. Refresh the TradingView tab." });
+    } catch {
+      showSent({ ok: false, message: "Reload the TradingView tab to start the extension there." });
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   $<HTMLButtonElement>("#test").addEventListener("click", async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const box = $("#status");
@@ -181,6 +200,13 @@ function bindToggles() {
   });
 }
 
+function showSent(r: SendResult) {
+  $("#sent").innerHTML = r.ok
+    ? `<b class="up">Sent ${r.sent ?? 0} candles for ${esc(r.date ?? "")}</b>` +
+      (r.changed ? ` · ${r.changed} new or changed in the app` : " · the app already had them all")
+    : `<b class="down">Not sent:</b> ${esc(r.message ?? "unknown error")}`;
+}
+
 async function refreshStatus() {
   const box = $("#status");
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -188,8 +214,11 @@ async function refreshStatus() {
   // give the page a moment to apply a just-changed setting
   await new Promise((r) => setTimeout(r, 400));
   try {
-    const s = (await chrome.tabs.sendMessage(tab.id, { type: "trend-status" })) as Status | undefined;
+    const s = (await chrome.tabs.sendMessage(tab.id, { type: "trend-status" })) as
+      | (Status & { lastSend?: SendResult | null })
+      | undefined;
     if (!s) return;
+    if (s.lastSend) showSent(s.lastSend);
     // The chart keeps the script it loaded with until the tab is refreshed: an older one ignores newer settings.
     $("#stale").hidden = s.build === __BUILD__;
     const pts = s.points ?? 0;

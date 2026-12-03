@@ -14,6 +14,7 @@ from app.services.bar_store import BarStore
 from app.services.data_sync import DataSync
 from app.services.lab import Lab
 from app.services.strategy_view import engine_version
+from app.services.tradingview import TvBars
 
 logger = get_logger(__name__)
 
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_bars()
 
     app.state.sync = sync = DataSync(settings, on_change=load_bars)
+    app.state.tv = TvBars(settings.data_dir, on_change=load_bars)
     auto = asyncio.create_task(sync.auto_loop()) if settings.auto_sync else None
     logger.info(
         "Starting %s v%s (%s)",

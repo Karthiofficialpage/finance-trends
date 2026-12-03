@@ -75,7 +75,7 @@ describe(`live replay (${fixture})`, () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
-  });
+  }, 30_000); // replays 60 real days minute by minute: slow when the test files run in parallel
 });
 
 describe("default alerts", () => {

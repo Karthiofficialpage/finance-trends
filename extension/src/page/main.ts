@@ -14,6 +14,7 @@ import { AlertCards, chime } from "./alerts-ui";
 import { Overlay, type Scene } from "./overlay";
 import { Panel } from "./panel";
 import { TvChart } from "./tv";
+import { dayCandles } from "./upload";
 
 declare const __BUILD__: string;
 
@@ -45,7 +46,6 @@ function start() {
   const panel = new Panel();
   const cards = new AlertCards();
   const tracker = new AlertTracker();
-
   const post = (msg: PageMessage) => window.postMessage(msg, window.location.origin);
 
   const report = (raw: Status) => {
@@ -98,6 +98,7 @@ function start() {
       tick();
     }
     if (m.type === "test-alert") testAlert();
+    if (m.type === "send-candles") sendDay();
   });
 
   /** From the popup's "Send a test alert": proves cards, sound and notifications work. */
@@ -123,6 +124,18 @@ function start() {
     settings.alerts.enabled = true; // a test always shows its card
     deliver([a], tv, tv.symbol());
     settings.alerts.enabled = was;
+  }
+
+  /** The popup's "Send this day to the Trend app": the shown session's closed candles, once. */
+  function sendDay() {
+    const fail = (message: string) => post({ source: SOURCE, type: "candles-result", result: { ok: false, message } });
+    const tv = TvChart.active();
+    if (!tv) return fail("No TradingView chart found on this tab");
+    const read = tv.readBars();
+    if (!read) return fail("Could not read this chart's candles");
+    const day = dayCandles(tv.symbol(), tv.resolution(), read.bars, !tv.marketOpen());
+    if (!day.ok) return fail(day.message);
+    post({ source: SOURCE, type: "candles", symbol: tv.symbol(), date: day.date, bars: day.bars });
   }
 
   function tick() {

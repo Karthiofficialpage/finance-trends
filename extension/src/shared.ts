@@ -1,3 +1,4 @@
+import type { Bar } from "@trend/core/types";
 /** Settings and messages shared by the popup, the bridge (isolated world) and the page script. */
 import {
   CONFIRM_MODES,
@@ -178,6 +179,22 @@ export type PageMessage =
   | { source: typeof SOURCE; type: "status"; status: Status }
   | { source: typeof SOURCE; type: "notify"; notice: Notice }
   | { source: typeof SOURCE; type: "test-alert" }
-  | { source: typeof SOURCE; type: "hello" };
+  | { source: typeof SOURCE; type: "hello" }
+  | { source: typeof SOURCE; type: "send-candles" } // the popup's "Send this day" button
+  | { source: typeof SOURCE; type: "candles"; symbol: string; date: string; bars: Bar[] }
+  | { source: typeof SOURCE; type: "candles-result"; result: SendResult };
+
+/** How "Send this day to the Trend app" went (shown in the popup). */
+export type SendResult = {
+  ok: boolean;
+  date?: string;
+  sent?: number; // candles posted
+  changed?: number; // new or different from what the app had
+  message?: string;
+};
+
+/** The Trend app on this computer (the backend's default port), tried in this order. */
+export const APP_URLS = ["http://localhost:8000", "http://127.0.0.1:8000"];
+export const CANDLES_PATH = "/api/v1/data/tradingview";
 
 export const STORAGE_KEY = "settings";

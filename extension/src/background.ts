@@ -1,8 +1,9 @@
 /**
  * Service worker: shows desktop notifications for the page (pages can't use chrome.notifications)
- * and brings the TradingView tab to the front when one is clicked.
+ * and brings the TradingView tab to the front when one is clicked. It also posts a day's candles to the
+ * Trend app on localhost when the popup's "Send this day" is clicked (only it has that host permission).
  */
-import type { Notice } from "./shared";
+import { APP_URLS, CANDLES_PATH, type Notice } from "./shared";
 
 const TAB_KEY = (id: string) => `notice:${id}`;
 
@@ -36,3 +37,30 @@ chrome.notifications.onClicked.addListener(async (id) => {
 });
 
 chrome.notifications.onClosed.addListener((id) => void chrome.storage.session.remove(TAB_KEY(id)));
+
+type CandlesReply = { ok: boolean; changed?: number; message?: string };
+
+async function postCandles(symbol: string, bars: unknown[]): Promise<CandlesReply> {
+  let last = "";
+  for (const base of APP_URLS) {
+    try {
+      const r = await fetch(base + CANDLES_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol, bars }),
+      });
+      if (!r.ok) return { ok: false, message: `Trend app answered ${r.status}: ${(await r.text()).slice(0, 200)}` };
+      const body = (await r.json()) as { changed?: number };
+      return { ok: true, changed: body.changed ?? 0 };
+    } catch (e) {
+      last = String(e);
+    }
+  }
+  return { ok: false, message: `Trend app not reachable on ${APP_URLS[0]} (${last})` };
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (msg?.type !== "trend-candles" || !Array.isArray(msg.bars)) return;
+  void postCandles(String(msg.symbol), msg.bars).then(reply);
+  return true; // reply is async
+});
