@@ -8,6 +8,13 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`
 
 let settings: Settings;
 const TV_CHART = /^https:\/\/([a-z0-9-]+\.)?tradingview\.com\/chart/;
+/**
+ * Whether the tab may be a TradingView chart. Without the "tabs" permission Chrome hides `tab.url`,
+ * so an unknown address is let through: the message to the tab fails if the extension isn't on it.
+ */
+const maybeChart = (tab: chrome.tabs.Tab | undefined): tab is chrome.tabs.Tab & { id: number } =>
+  tab?.id !== undefined && (tab.url === undefined || tab.url === "" || TV_CHART.test(tab.url));
+const NOT_ON_CHART = "Open your TradingView chart on this tab (reload it if it's already open), then try again.";
 
 async function save(patch: Partial<Settings>) {
   settings = { ...settings, ...patch };
@@ -168,7 +175,7 @@ function bindToggles() {
   $<HTMLButtonElement>("#send").addEventListener("click", async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const btn = $<HTMLButtonElement>("#send");
-    if (!tab?.id || !TV_CHART.test(tab.url ?? "")) {
+    if (!maybeChart(tab)) {
       showSent({ ok: false, message: "Open your TradingView chart tab first, then send from there." });
       return;
     }
@@ -178,7 +185,7 @@ function bindToggles() {
       const r = (await chrome.tabs.sendMessage(tab.id, { type: "trend-send-candles" })) as SendResult | undefined;
       showSent(r ?? { ok: false, message: "No answer from the chart. Refresh the TradingView tab." });
     } catch {
-      showSent({ ok: false, message: "Reload the TradingView tab to start the extension there." });
+      showSent({ ok: false, message: NOT_ON_CHART });
     } finally {
       btn.disabled = false;
     }
@@ -187,7 +194,7 @@ function bindToggles() {
   $<HTMLButtonElement>("#test").addEventListener("click", async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const box = $("#status");
-    if (!tab?.id || !TV_CHART.test(tab.url ?? "")) {
+    if (!maybeChart(tab)) {
       box.textContent = "Open your TradingView chart tab first, then send the test from there.";
       return;
     }
@@ -195,7 +202,7 @@ function bindToggles() {
       await chrome.tabs.sendMessage(tab.id, { type: "trend-test" });
       box.textContent = "Test sent. No desktop notification? Allow notifications for Chrome in your system settings.";
     } catch {
-      box.textContent = "Reload the TradingView tab to start the extension there.";
+      box.textContent = NOT_ON_CHART;
     }
   });
 }
@@ -210,7 +217,7 @@ function showSent(r: SendResult) {
 async function refreshStatus() {
   const box = $("#status");
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !TV_CHART.test(tab.url ?? "")) return;
+  if (!maybeChart(tab)) return;
   // give the page a moment to apply a just-changed setting
   await new Promise((r) => setTimeout(r, 400));
   try {
@@ -232,7 +239,7 @@ async function refreshStatus() {
       .filter(Boolean)
       .join("<br>");
   } catch {
-    box.textContent = "Reload the TradingView tab to start the extension there.";
+    box.textContent = NOT_ON_CHART;
   }
 }
 
