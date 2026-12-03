@@ -7,7 +7,7 @@
 import { AlertTracker, collectAlerts, type Alert } from "@trend/core/alerts";
 import { fairValueGaps } from "@trend/core/fvg";
 import { istClock, istDate, pickSession } from "@trend/core/session";
-import { levelsFor, openingAnchor, RULESETS, runDay } from "@trend/core/strategy";
+import { levelsFor, NO_FILTERS, openingAnchor, RULESETS, runDay } from "@trend/core/strategy";
 import { points, type DayResult } from "@trend/core/types";
 import { DEFAULT_SETTINGS, normalizeSettings, SOURCE, optsSuffix, type PageMessage, type Settings, type Status } from "../shared";
 import { AlertCards, chime } from "./alerts-ui";
@@ -190,7 +190,14 @@ function start() {
       }
 
       const rs = RULESETS[settings.ruleset];
-      const result = runDay(s.bars, rs, s.final, settings.targetTolerance, settings.nearMiss, settings.openingWatch, settings.fairValueGap, settings.failWait);
+      const result = runDay(s.bars, rs, s.final, settings.targetTolerance, settings.nearMiss, settings.openingWatch, settings.fairValueGap, settings.failWait, {
+        ...NO_FILTERS,
+        trend: settings.trend,
+        entryMin: settings.entryMin,
+        entryMax: settings.entryMax,
+        maxTrades: settings.maxTrades,
+        confirm: settings.confirm,
+      });
       const lastBar = s.bars[s.bars.length - 1] ?? null;
       const date = istDate((s.bars[0] ?? s.forming)!.time);
       const doji = s.bars.length >= 2 && openingAnchor(s.bars[0], s.bars[1]) === null;

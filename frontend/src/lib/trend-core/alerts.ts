@@ -10,7 +10,7 @@ import { istClock } from "./session";
 import { GRID, TRIGGER } from "./strategy";
 import { points, triggerDistance, type DayResult, type OpenTrade, type RuleSet, type Side, type Trade } from "./types";
 
-export type AlertKind = "start" | "no-trade" | "entry" | "exit" | "skip" | "zone" | "test";
+export type AlertKind = "start" | "no-trade" | "signal" | "entry" | "exit" | "skip" | "zone" | "test";
 export type Tone = "up" | "down" | "good" | "bad" | "neutral";
 
 export type Alert = {
@@ -114,7 +114,9 @@ function entryAlert(t: Trade | OpenTrade, r: DayResult, ctx: AlertContext): Aler
   const reason =
     t.rule === "R4"
       ? `3rd push into the ${long ? "support" : "resistance"} zone at ${istClock(t.entryTime)}: betting on a reversal`
-      : `${long ? "Green" : "Red"} ${istClock(t.entryTime)} candle closed ${fmt(triggerDistance(t.side, t.level, t.entryPrice))} pts ${long ? "above" : "below"} ${lineName(t.level, r.anchor)} (${fmt(t.level)})`;
+      : t.rule === "E10"
+        ? `${long ? "Green" : "Red"} ${istClock(t.entryTime)} candle went against the ${long ? "DOWN" : "UP"} signal (E10 follow): betting back to ${lineName(t.target, r.anchor)} (${fmt(t.target)})`
+        : `${long ? "Green" : "Red"} ${istClock(t.entryTime)} candle closed ${fmt(triggerDistance(t.side, t.level, t.entryPrice))} pts ${long ? "above" : "below"} ${lineName(t.level, r.anchor)} (${fmt(t.level)})`;
   const order: Order = {
     action,
     intent: "enter",
@@ -249,6 +251,34 @@ export function collectAlerts(r: DayResult | null, ctx: AlertContext, filter: Al
   if (r.open) {
     const a = entryAlert(r.open, r, ctx);
     out.push(a);
+  }
+
+  if (r.pending) {
+    // E10: the signal candle closed; the next candle's color decides
+    const p = r.pending;
+    const up = p.side === "up";
+    const dir = up ? "UP" : "DOWN";
+    const same = up ? "green" : "red";
+    const other = up ? "red" : "green";
+    const target = up ? p.level + GRID : p.level - GRID;
+    const plan =
+      p.mode === "follow"
+        ? `${same} → ${up ? "BUY" : "SELL"} at its close (target ${fmt(target)}); ${other} → ${up ? "SELL" : "BUY"} at its close, back to ${fmt(p.level)}`
+        : `${same} → ${up ? "BUY" : "SELL"} at its close (target ${fmt(target)}); ${other} → no trade`;
+    out.push({
+      id: `signal:${p.time}:${p.side}:${p.level}`,
+      kind: "signal",
+      time: p.time,
+      tone: up ? "up" : "down",
+      title: `${up ? "▲" : "▼"} ${dir} signal · wait for the next candle`,
+      summary: `${ctx.symbol} ${istClock(p.time)}: ${same} close ${fmt(p.price)}, ${fmt(triggerDistance(p.side, p.level, p.price))} pts past ${fmt(p.level)}. Next candle ${plan}.`,
+      details: [
+        ["Signal", `${istClock(p.time)} ${same} close ${fmt(p.price)} past ${lineName(p.level, r.anchor)} (${fmt(p.level)})`],
+        ["Next candle", plan],
+        ["Rule", `E10 ${p.mode === "follow" ? "follow its color" : "same color only"} · ${rsName(ctx.ruleset)}`],
+      ],
+      sticky: false,
+    });
   }
 
   if (filter.skips) {

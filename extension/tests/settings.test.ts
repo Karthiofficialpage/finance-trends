@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampNearMiss, clampWatch, normalizeSettings, optsSuffix } from "../src/shared";
+import { clampNearMiss, clampWatch, normalizeSettings, optsSuffix, parseWindow } from "../src/shared";
 
 describe("X5 near-miss setting", () => {
   it("defaults to 2 pts for old saved settings", () => {
@@ -43,5 +43,33 @@ describe("E4 opening watch setting", () => {
   });
   it("clamps to whole minutes from 0 to 180", () => {
     expect([clampWatch(-5), clampWatch(999), clampWatch("44.6"), clampWatch("abc")]).toEqual([0, 180, 45, 30]);
+  });
+});
+
+describe("E7-E10 entry settings", () => {
+  it("are off for old saved settings", () => {
+    const s = normalizeSettings({ targetTolerance: true });
+    expect([s.trend, s.entryMin, s.entryMax, s.maxTrades, s.confirm]).toEqual([false, null, null, 0, "off"]);
+  });
+  it("clamp and validate saved values", () => {
+    expect(normalizeSettings({ entryMin: 17, entryMax: 25, maxTrades: 99, confirm: "follow" })).toMatchObject({
+      entryMin: 17,
+      entryMax: 25,
+      maxTrades: 20,
+      confirm: "follow",
+    });
+    expect(normalizeSettings({ entryMin: 30, entryMax: 20, confirm: "maybe" })).toMatchObject({
+      entryMin: null,
+      entryMax: null,
+      confirm: "off",
+    });
+  });
+  it("parse the window select", () => {
+    expect([parseWindow("17-25"), parseWindow(""), parseWindow("30-20")]).toEqual([[17, 25], [null, null], [null, null]]);
+  });
+  it("label the rule set", () => {
+    expect(
+      optsSuffix({ targetTolerance: false, nearMiss: 2, openingWatch: 0, trend: true, entryMin: 17, entryMax: 25, maxTrades: 1, confirm: "same" }),
+    ).toBe(" + E7 trend + E8 17-25 + E9 1/day + E10 same");
   });
 });

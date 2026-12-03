@@ -104,6 +104,16 @@ export class Panel {
             <div class="row"><span class="muted">Stop (close ${t.side === "down" ? "above" : "below"})</span><span class="down">${fmt(t.level)}</span></div>
           </div>`,
         );
+      } else if (r.pending) {
+        // E10: the next candle decides
+        const p = r.pending;
+        const cls = p.side === "up" ? "up" : "down";
+        rows.push(
+          `<div class="open">
+            <div class="row"><b class="${cls}">${p.side === "up" ? "▲ UP" : "▼ DOWN"} signal · E10</b><span class="muted">${istClock(p.time)}</span></div>
+            <div class="row"><span class="muted">Waiting for the next candle</span><span>${p.mode === "follow" ? "follow its color" : "same color only"}</span></div>
+          </div>`,
+        );
       } else {
         rows.push(`<div class="muted">No open trade</div>`);
       }

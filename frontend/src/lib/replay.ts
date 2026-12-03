@@ -6,6 +6,7 @@
  * seconds. Everything is shifted by 5:30 on the way in and back on the way out.
  */
 import { type Alert, type AlertFilter, collectAlerts } from "./trend-core/alerts";
+import { parseConfirm } from "./strategy-url";
 import { levelsFor, RULESETS, runDay } from "./trend-core/strategy";
 import type { Bar as CoreBar, OpenTrade as CoreOpen } from "./trend-core/types";
 import type { Bar, DayDetail, Skip, Trade, Zone } from "./types";
@@ -49,6 +50,7 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter)
           entryMin: full.rules.entry_min,
           entryMax: full.rules.entry_max,
           maxTrades: full.rules.max_trades,
+          confirm: parseConfirm(full.rules.confirm),
         }) : null;
   const doji = n >= 2 && full.anchor === null;
 

@@ -80,6 +80,7 @@ class StrategyRules(BaseModel):
     entry_min: float | None = None  # E8: entry window, pts past the level (None = no bound)
     entry_max: float | None = None
     max_trades: int = 0  # E9: entries a day, 0 = no limit
+    confirm: str = "off"  # E10: next-candle confirmation, "off", "same" or "follow"
 
 
 class RuleSetOut(BaseModel):
@@ -126,6 +127,7 @@ class MonthSummary(BaseModel):
     entry_min: float | None = None  # E8
     entry_max: float | None = None
     max_trades: int = 0  # E9
+    confirm: str = "off"  # E10
     month: str
     days: list[DaySummary]
     trades: int
@@ -171,6 +173,7 @@ class LabConfigOut(BaseModel):
     entry_min: float | None
     entry_max: float | None
     max_trades: int
+    confirm: str = "off"
 
 
 class EquityPoint(BaseModel):
@@ -211,6 +214,33 @@ class LabPresetOut(BaseModel):
     metrics: LabMetricsOut
 
 
+class ScalpConfigOut(BaseModel):
+    take_profit: float  # SC3
+    stop: float
+    range_minutes: int  # SC1
+    start: int  # SC2: minutes after the open
+    cutoff: str  # SC4: HH:MM
+    guard: str  # SC5: none, same or flat
+    grid: str  # id of the grid preset the guard watches
+
+
+class LabScalpOut(BaseModel):
+    id: str
+    name: str
+    summary: str
+    tag: str
+    config: ScalpConfigOut
+    metrics: LabMetricsOut
+
+
+class LabCombinedOut(BaseModel):
+    """A grid preset and a scalp traded side by side, as one account."""
+
+    grid: str  # preset id
+    scalp: str  # scalp id
+    metrics: LabMetricsOut
+
+
 class LabOut(BaseModel):
     engine: str
     cost: float  # points charged per trade
@@ -218,6 +248,8 @@ class LabOut(BaseModel):
     first: date | None  # first and last session in the data
     last: date | None
     presets: list[LabPresetOut]
+    scalps: list[LabScalpOut]
+    combined: LabCombinedOut
 
 
 class LabEvalOut(BaseModel):

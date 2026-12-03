@@ -71,6 +71,7 @@ export type DayDetail = {
     entry_min: number | null; // E8 entry window, pts past the level (null = no bound)
     entry_max: number | null;
     max_trades: number; // E9 entries a day, 0 = no limit
+    confirm?: string; // E10 next-candle confirmation: "off", "same" or "follow"
   };
   levels: number[];
   bars: Bar[];
@@ -94,6 +95,7 @@ export type MonthSummary = {
   entry_min: number | null; // E8
   entry_max: number | null;
   max_trades: number; // E9
+  confirm?: string; // E10
   month: string;
   days: DaySummary[];
   trades: number;
@@ -158,6 +160,7 @@ export type LabConfig = {
   entry_min: number | null;
   entry_max: number | null;
   max_trades: number;
+  confirm?: string;
 };
 
 /** Whole-history results of one option set, after costs, with wins booked at the take-profit limit price. */
@@ -184,6 +187,22 @@ export type LabTag = "baseline" | "recommended" | "alternative" | "caution";
 
 export type LabPreset = { id: string; name: string; summary: string; tag: LabTag; config: LabConfig; metrics: LabMetrics };
 
+/** Settings of a scalp (the separate late range-breakout strategy, rules SC1-SC5). */
+export type ScalpConfig = {
+  take_profit: number; // SC3
+  stop: number;
+  range_minutes: number; // SC1
+  start: number; // SC2: minutes after the open
+  cutoff: string; // SC4: HH:MM
+  guard: "none" | "same" | "flat"; // SC5
+  grid: string; // id of the grid preset the guard watches
+};
+
+export type LabScalp = { id: string; name: string; summary: string; tag: LabTag; config: ScalpConfig; metrics: LabMetrics };
+
+/** A grid preset and a scalp traded side by side, as one account. */
+export type LabCombined = { grid: string; scalp: string; metrics: LabMetrics };
+
 export type LabResults = {
   engine: string;
   cost: number;
@@ -191,6 +210,8 @@ export type LabResults = {
   first: string | null;
   last: string | null;
   presets: LabPreset[];
+  scalps: LabScalp[];
+  combined: LabCombined;
 };
 
 export type LabEvaluation = { cost: number; since: string | null; config: LabConfig; metrics: LabMetrics };

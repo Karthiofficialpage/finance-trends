@@ -6,7 +6,7 @@
  * returned as `open` instead of being closed there (X3 only applies once the session ends), and the
  * start line is returned as soon as the two opening candles have closed.
  */
-import type { Bar, Color, DayResult, OpenTrade, RuleSet, Side, Skip, Trade, ZoneResult } from "./types";
+import type { Bar, Color, DayResult, OpenTrade, PendingSignal, RuleSet, Side, Skip, Trade, ZoneResult } from "./types";
 import { GRID, TRIGGER, type Zone, ZoneTracker } from "./zones";
 
 export { GRID, TRIGGER };
@@ -29,14 +29,19 @@ export const MAX_ENTRY_DISTANCE = 100;
 /** E9: the largest daily limit the API and UIs accept. */
 export const MAX_TRADES_PER_DAY = 20;
 
-/** The optional E7-E9 entry filters, all off by default (see `runDay`). */
+/** E10 next-candle confirmation: off, "same" (enter only if the next candle agrees) or "follow" (its way). */
+export type ConfirmMode = "off" | "same" | "follow";
+export const CONFIRM_MODES: readonly ConfirmMode[] = ["off", "same", "follow"];
+
+/** The optional E7-E10 entry filters, all off by default (see `runDay`). */
 export type EntryFilters = {
   trend: boolean; // E7: grid entries only in the direction of price vs the day's first open
   entryMin: number | null; // E8: entry window, pts past the level (null = no bound)
   entryMax: number | null;
   maxTrades: number; // E9: entries a day, 0 = no limit
+  confirm?: ConfirmMode; // E10 (missing = off)
 };
-export const NO_FILTERS: EntryFilters = { trend: false, entryMin: null, entryMax: null, maxTrades: 0 };
+export const NO_FILTERS: EntryFilters = { trend: false, entryMin: null, entryMax: null, maxTrades: 0, confirm: "off" };
 
 /** E5: the direction of the fair value gap the 3 candles j-2..j leave, if any. */
 export function fairValueGap(h: number[], lo: number[], j: number): Side | null {
@@ -134,6 +139,18 @@ export function levelsFor(bars: Bar[], anchor: number): number[] {
 
 type Open = { side: Side; level: number; target: number; entryI: number; rule: Trade["rule"] };
 
+/**
+ * E10 follow: the next candle went against the signal, so bet its way, back to the broken level.
+ * Wrong if a candle closes beyond the signal candle's low (UP) / high (DOWN). Null when the confirming
+ * candle already closed at the target or beyond that line.
+ */
+function flip(pSide: Side, pLevel: number, pI: number, i: number, h: number[], lo: number[], c: number[]): Open | null {
+  const up = pSide === "down";
+  const stop = up ? lo[pI] : h[pI];
+  if (up ? c[i] >= pLevel || c[i] < stop : c[i] <= pLevel || c[i] > stop) return null;
+  return { side: up ? "up" : "down", level: stop, target: pLevel, entryI: i, rule: "E10" };
+}
+
 const NUM = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt = (n: number) => NUM.format(n);
 const fmtG = (n: number) => String(n); // Python's {:g} for the small integers used here
@@ -178,6 +195,8 @@ export function runDay(
   const dayOpen = o[0]; // E7
   const maxTrades = Math.trunc(filters.maxTrades);
   let entered = 0; // E9: entries so far today
+  const confirm = filters.confirm ?? "off"; // E10
+  let pending: [Side, number, number] | null = null; // E10: (side, level, trigger candle) to decide
 
   const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"]) => {
     trades.push({
@@ -239,6 +258,30 @@ export function runDay(
     }
 
     if (exited) continue; // no new entries on the candle that closed a trade
+
+    if (pending !== null) {
+      // E10: this candle's color decides the direction
+      const [pSide, pLevel, pI] = pending;
+      pending = null;
+      const color = candleColor(o[i], c[i]);
+      if (color !== "doji") {
+        const nside: Side = color === "green" ? "up" : "down";
+        if (nside === pSide || confirm === "follow") {
+          if (nside === pSide) {
+            const tgt = nside === "down" ? pLevel - GRID : pLevel + GRID;
+            const past = nside === "down" ? c[i] <= tgt : c[i] >= tgt;
+            cur = past ? null : { side: nside, level: pLevel, target: tgt, entryI: i, rule: "E1" };
+          } else {
+            cur = flip(pSide, pLevel, pI, i, h, lo, c);
+          }
+          if (cur !== null) {
+            entered++;
+            continue;
+          }
+        }
+      }
+      skip(pSide, pLevel, pI, "E10", `The next candle was ${color === "doji" ? "a doji" : color}, no entry`);
+    }
 
     if (watch > 0 && times[i] < watchUntil) {
       // E4: observe only
@@ -343,6 +386,10 @@ export function runDay(
       continue;
     }
 
+    if (confirm !== "off") {
+      pending = [side, level, i]; // E10: decide on the next candle
+      continue;
+    }
     const target = side === "down" ? level - GRID : level + GRID;
     cur = { side, level, target, entryI: i, rule: "E1" };
     entered++;
@@ -377,5 +424,12 @@ export function runDay(
     }))
     .sort((a, b) => a.start - b.start);
 
-  return { ruleset: rs.id, combo, anchor, anchorSource: src, trades, open, skipped, zones };
+  // E10: live, a signal on the last closed candle is still waiting for the next one (a finished day drops it)
+  let waiting: PendingSignal | null = null;
+  if (!final && pending !== null && confirm !== "off") {
+    const [side, level, i] = pending;
+    waiting = { side, level, time: times[i], price: c[i], mode: confirm };
+  }
+
+  return { ruleset: rs.id, combo, anchor, anchorSource: src, trades, open, pending: waiting, skipped, zones };
 }

@@ -24,6 +24,11 @@ trade (win rate, points per trade, trades a day, green days and months, worst dr
 take-profit price a live order would get. Build your own combination of rules (E4-E9, X5) and **Adopt** the
 one you want: `/strategy` then opens with it. Replays are cached in `backend/artifacts/lab/`.
 
+**Scalp:** a separate strategy (`backend/app/ml/scalp.py`, rules SC1-SC5), scored in the lab's Scalp section
+on its own and together with the grid. It buys or sells the first close outside the 09:15-09:29 range from
+10:15 on, with a +15 take-profit and -15 stop, and takes no scalp while a grid trade is open.
+`backend/scripts/scalp_lab.py` is the research sweep behind it.
+
 **On TradingView:** the [Chrome extension](extension/README.md) applies v1/v2/v3 to the live
 1-minute NIFTY chart on tradingview.com, using the candles already on the page (no backend needed),
 and alerts you on every entry and exit (chart card, chime, desktop notification). `Start Trend`
