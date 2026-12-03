@@ -88,9 +88,9 @@ export type Order = {
   position: "long" | "short"; // the position being opened or closed
   price: number; // entry price (enter) or exit price (exit)
   entry: number;
-  target: number;
+  target: number; // X5 take-profit: the limit order price (the grid target when X5 is off)
   stop: number; // a candle CLOSE beyond this line ends the trade (X2)
-  reward: number; // points from entry to target
+  reward: number; // points from entry to the take-profit
   risk: number; // points from entry to the stop line
   reason: string; // one plain sentence: why now
   rule: string; // E1 grid entry, R4 third-push reversal
@@ -108,9 +108,11 @@ const position = (s: Side) => (s === "up" ? "long" : "short");
 function entryAlert(t: Trade | OpenTrade, r: DayResult, ctx: AlertContext): Alert {
   const long = t.side === "up";
   const action = long ? "BUY" : "SELL";
-  const reward = Math.abs(t.target - t.entryPrice);
+  const tp = t.takeProfit; // X5: the limit order to rest, not the grid target
+  const reward = Math.abs(tp - t.entryPrice);
   const risk = Math.abs(t.entryPrice - t.level);
   const closeSide = long ? "below" : "above";
+  const tpText = tp === t.target ? `Target ${fmt(tp)}` : `Take-profit limit ${fmt(tp)}`;
   const reason =
     t.rule === "R4"
       ? `3rd push into the ${long ? "support" : "resistance"} zone at ${istClock(t.entryTime)}: betting on a reversal`
@@ -123,7 +125,7 @@ function entryAlert(t: Trade | OpenTrade, r: DayResult, ctx: AlertContext): Aler
     position: position(t.side),
     price: t.entryPrice,
     entry: t.entryPrice,
-    target: t.target,
+    target: tp,
     stop: t.level,
     reward,
     risk,
@@ -137,10 +139,10 @@ function entryAlert(t: Trade | OpenTrade, r: DayResult, ctx: AlertContext): Aler
     time: t.entryTime,
     tone: long ? "up" : "down",
     title: `${action} · enter ${order.position} at ${fmt(t.entryPrice)}`,
-    summary: `${action} ${ctx.symbol} at ${fmt(t.entryPrice)}. Target ${fmt(t.target)} (+${fmt(reward)}). Exit if a candle closes ${closeSide} ${fmt(t.level)} (−${fmt(risk)}).`,
+    summary: `${action} ${ctx.symbol} at ${fmt(t.entryPrice)}. ${tpText} (+${fmt(reward)}). Exit if a candle closes ${closeSide} ${fmt(t.level)} (−${fmt(risk)}).`,
     details: [
       ["Entry", fmt(t.entryPrice)],
-      ["Target", `${fmt(t.target)} (+${fmt(reward)} pts)`],
+      [tp === t.target ? "Target" : "Take-profit", `${fmt(tp)} (+${fmt(reward)} pts)${tp === t.target ? "" : ` · grid target ${fmt(t.target)}`}`],
       ["Stop", `candle close ${closeSide} ${fmt(t.level)} (−${fmt(risk)} pts)`],
       ["Why", reason],
       ["Rule", `${t.rule} · ${rsName(ctx.ruleset)}`],
@@ -159,7 +161,7 @@ function exitAlert(t: Trade, r: DayResult, ctx: AlertContext): Alert {
   const dayPoints = done.reduce((a, x) => a + points(x, x.exitPrice), 0);
   const reason =
     t.outcome === "target"
-      ? `Price reached the target ${fmt(t.target)} at ${istClock(t.exitTime)}`
+      ? `Price reached the ${t.takeProfit === t.target ? "target" : "take-profit"} ${fmt(t.takeProfit)} at ${istClock(t.exitTime)}`
       : t.outcome === "failed"
         ? `${istClock(t.exitTime)} candle closed at ${fmt(t.exitPrice)}, back ${long ? "below" : "above"} ${fmt(t.level)}`
         : `Session closed: square off at the last candle (${fmt(t.exitPrice)})`;
@@ -170,9 +172,9 @@ function exitAlert(t: Trade, r: DayResult, ctx: AlertContext): Alert {
     position: position(t.side),
     price: t.exitPrice,
     entry: t.entryPrice,
-    target: t.target,
+    target: t.takeProfit,
     stop: t.level,
-    reward: Math.abs(t.target - t.entryPrice),
+    reward: Math.abs(t.takeProfit - t.entryPrice),
     risk: Math.abs(t.entryPrice - t.level),
     reason,
     rule: t.rule,

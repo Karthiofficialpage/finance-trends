@@ -84,6 +84,7 @@ class BarStore:
         confirm: str = "off",
         rearm: bool = False,
         quick_exit: bool = False,
+        close_exit: bool = False,
     ) -> DayResult | None:
         # X5 off ignores the distance, so share one cache entry for every off request
         return self._result(
@@ -101,6 +102,7 @@ class BarStore:
             str(confirm),
             bool(rearm),
             bool(quick_exit),
+            bool(close_exit),
         )
 
     def _compute(
@@ -119,6 +121,7 @@ class BarStore:
         confirm: str,
         rearm: bool,
         quick_exit: bool,
+        close_exit: bool,
     ) -> DayResult | None:
         return run_day(
             self.bars(d),
@@ -135,4 +138,5 @@ class BarStore:
             confirm,
             rearm,
             quick_exit,
+            close_exit,
         )

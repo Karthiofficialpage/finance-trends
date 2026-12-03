@@ -363,7 +363,7 @@ export class Overlay {
         const yl = Y(t.level);
         const ye = Y(t.entryPrice);
         const yx = Y(t.exitPrice);
-        const yt = Y(t.target);
+        const yt = Y(t.takeProfit); // X5: where a win actually fills
         if (xe === null || xx === null || yl === null || ye === null || yx === null || yt === null) return;
         const col = tone[t.outcome];
         ctx.strokeStyle = col;
@@ -440,7 +440,7 @@ export class Overlay {
   ) {
     const xe = X(t.entryTime);
     const ye = Y(t.entryPrice);
-    const yt = Y(t.target);
+    const yt = Y(t.takeProfit);
     const yl = Y(t.level);
     if (xe === null || ye === null || yt === null || yl === null) return;
     const col = t.side === "up" ? c.up : c.down;
@@ -457,7 +457,7 @@ export class Overlay {
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
     ctx.fillStyle = c.up;
-    ctx.fillText(`TARGET ${fmt(t.target)}`, W - 8, yt - 3);
+    ctx.fillText(t.takeProfit === t.target ? `TARGET ${fmt(t.target)}` : `TAKE-PROFIT ${fmt(t.takeProfit)} (target ${fmt(t.target)})`, W - 8, yt - 3);
     ctx.fillStyle = c.down;
     const stop = t.side === "down" ? "close above" : "close below";
     ctx.fillText(`STOP ${fmt(t.level)} (${stop})`, W - 8, yl - 3);

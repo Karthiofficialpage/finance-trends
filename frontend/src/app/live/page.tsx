@@ -38,8 +38,8 @@ export default function LivePage({ searchParams }: PageProps<"/live">) {
 const gridKey = (ruleset: string, opts: StrategyOpts) => strategyHref(null, ruleset, { ...opts, scalp: DEFAULT_SCALP });
 
 async function Live({ searchParams }: Pick<PageProps<"/live">, "searchParams">) {
-  const { rules, x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, scalp } = await searchParams;
-  const params = { x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx };
+  const { rules, x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, cx, scalp } = await searchParams;
+  const params = { x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, cx };
   // a bare /live opens with the strategy adopted in the Strategy lab; the controls put their choice in the URL
   const [adoptedGrid, adoptedScalp] = await Promise.all([getAdopted(), getAdoptedScalp()]);
   const fromUrl = hasOptsParams({ ...params, rules });
@@ -96,6 +96,7 @@ async function Live({ searchParams }: Pick<PageProps<"/live">, "searchParams">) 
           e10Rule={rule("E10")}
           e11Rule={rule("E11")}
           x6Rule={rule("X6")}
+          x7Rule={rule("X7")}
         />
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <AdoptCurrentButton ruleset={ruleset} opts={opts} grid={gridChanged} scalp={scalpChanged} />

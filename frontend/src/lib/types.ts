@@ -17,7 +17,8 @@ export type Trade = {
   points: number;
   minutes: number;
   rule: string;
-  exit_rule?: string; // "X6" when the quick exit closed it
+  exit_rule?: string; // "X6" quick exit, "X7" close in the take-profit range
+  take_profit?: number; // X5: the limit price a win fills at (the target when X5 is off)
 };
 
 export type Zone = {
@@ -75,6 +76,7 @@ export type DayDetail = {
     confirm?: string; // E10 next-candle confirmation: "off", "same" or "follow"
     rearm?: boolean; // E11 re-arm after target
     quick_exit?: boolean; // X6 quick exit
+    close_exit?: boolean; // X7
   };
   levels: number[];
   bars: Bar[];
@@ -131,6 +133,7 @@ export type MonthSummary = {
   confirm?: string; // E10
   rearm?: boolean; // E11
   quick_exit?: boolean; // X6
+  close_exit?: boolean; // X7
   month: string;
   days: DaySummary[];
   trades: number;
@@ -198,6 +201,7 @@ export type LabConfig = {
   confirm?: string;
   rearm?: boolean;
   quick_exit?: boolean;
+  close_exit?: boolean; // X7
 };
 
 /** Whole-history results of one option set, after costs, with wins booked at the take-profit limit price. */

@@ -41,6 +41,9 @@ describe.each(files)("%s", (file) => {
     [rs, "E8 17-25 + E10 same", true, 2, 0, `${rs}/windowsame`, false, false, { ...NO_FILTERS, entryMin: 17, entryMax: 25, confirm: "same" }],
     [rs, "X6 quick exit", true, 2, 0, `${rs}/quick`, false, false, { ...NO_FILTERS, quickExit: true }],
     [rs, "X6 + E10 follow + E6", true, 2, 0, `${rs}/quickfollow`, false, true, { ...NO_FILTERS, confirm: "follow", quickExit: true }],
+    [rs, "X7 close in range (X5 25)", true, 25, 0, `${rs}/close25`, false, false, { ...NO_FILTERS, closeExit: true }],
+    [rs, "X7 + E10 follow (X5 25)", true, 25, 0, `${rs}/close25follow`, false, false, { ...NO_FILTERS, confirm: "follow", closeExit: true }],
+    [rs, "X5 25 + E10 follow", true, 25, 0, `${rs}/near25follow`, false, false, { ...NO_FILTERS, confirm: "follow" }],
   ]) as [string, string, boolean, number, number, string, boolean?, boolean?, EntryFilters?][];
   it.each(cases)("rule set %s (%s) matches Python on every day", (rs, _label, tolerance, nearMiss, watch, key, fvg, fw, filters) => {
     let compared = 0;

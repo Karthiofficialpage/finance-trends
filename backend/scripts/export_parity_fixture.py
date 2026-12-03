@@ -76,6 +76,7 @@ def result_json(r: DayResult | None) -> dict[str, Any] | None:
                 "outcome": t.outcome.value,
                 "rule": t.rule,
                 **({"exitRule": t.exit_rule} if t.exit_rule else {}),
+                "takeProfit": t.take_profit,
             }
             for t in r.trades
         ],
@@ -118,7 +119,8 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
         # limit of 2, "v1/same" / "v1/follow" = E10 next-candle confirmation, "v1/follow30max2" = E10
         # follow with E4 30 min, E6 and E9 2, "v1/rearm" = E11, "v1/rearmfollow" = E11 + E10 follow + E4 30,
         # "v1/windowsame" = E8 17-25 + E10 same, "v1/quick" = X6 quick exit, "v1/quickfollow" = X6 +
-        # E10 follow + E6
+        # E10 follow + E6, "v1/close25" = X7 close in range at X5 25, "v1/close25follow" = X7 + E10 follow
+        # at X5 25, "v1/near25follow" = X5 25 + E10 follow
         # (the others run without them)
         "results": {
             f"{rs}{suffix}": result_json(run_day(bars, RULESETS[rs], tol, near, watch, fvg, fw, *filters))
@@ -141,6 +143,17 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
                 ("/windowsame", True, 2.0, 0, False, False, (False, 17.0, 25.0, 0, "same", False)),
                 ("/quick", True, 2.0, 0, False, False, (False, None, None, 0, "off", False, True)),
                 ("/quickfollow", True, 2.0, 0, False, True, (False, None, None, 0, "follow", False, True)),
+                ("/close25", True, 25.0, 0, False, False, (False, None, None, 0, "off", False, False, True)),
+                (
+                    "/close25follow",
+                    True,
+                    25.0,
+                    0,
+                    False,
+                    False,
+                    (False, None, None, 0, "follow", False, False, True),
+                ),
+                ("/near25follow", True, 25.0, 0, False, False, (False, None, None, 0, "follow", False)),
             )
         },
     }

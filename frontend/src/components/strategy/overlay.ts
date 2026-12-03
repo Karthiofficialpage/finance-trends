@@ -289,7 +289,7 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         const yL = this.y(t.level);
         const yE = this.y(t.entry_price);
         const yX = this.y(t.exit_price);
-        const yT = this.y(t.target);
+        const yT = this.y(t.take_profit ?? t.target); // X5: where a win actually fills
         if ([xE, xX, yL, yE, yX, yT].some((v) => v === null || v === undefined)) return;
         const [xe, xx, yl, ye, yx, yt] = [xE, xX, yL, yE, yX, yT] as number[];
 
@@ -298,7 +298,7 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         ctx.globalAlpha = selected === null || isSel ? 1 : 0.22;
 
         if (layers.paths) {
-          // target the trade was aiming for
+          // take-profit the trade was aiming for (the target when X5 is off)
           ctx.strokeStyle = col;
           ctx.lineWidth = 1;
           ctx.setLineDash([2, 3]);
@@ -654,7 +654,7 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
     const c = this.s.colors;
     const xe = this.x(t.entry_time);
     const ye = this.y(t.entry_price);
-    const yt = this.y(t.target);
+    const yt = this.y(t.take_profit);
     const yl = this.y(t.level);
     if (xe === null || xe === undefined || ye === null || yt === null || yl === null) return;
     const col = t.side === "up" ? c.up : c.down;
@@ -683,7 +683,8 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
     ctx.fillStyle = c.up;
-    ctx.fillText(`TARGET ${fmt(t.target)}`, W - 8, yt - 3);
+    const tp = t.take_profit === t.target ? `TARGET ${fmt(t.target)}` : `TAKE-PROFIT ${fmt(t.take_profit)} (target ${fmt(t.target)})`;
+    ctx.fillText(tp, W - 8, yt - 3);
     ctx.fillStyle = c.down;
     ctx.fillText(`STOP ${fmt(t.level)} (close ${t.side === "down" ? "above" : "below"})`, W - 8, yl - 3);
     pill(ctx, placed, `${t.side === "up" ? "▲" : "▼"} OPEN ${t.rule}`, xe, ye, t.side === "up" ? -1 : 1, c.fg, c.panel, col);

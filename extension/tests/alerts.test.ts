@@ -168,6 +168,6 @@ describe("E10 signal alert", () => {
     expect(first[0].title).toBe("▼ DOWN signal · wait for the next candle");
     const second = collectAlerts(run(4), ctx(4), filter);
     expect(second.map((a) => a.kind)).toEqual(["entry"]);
-    expect(second[0].order).toMatchObject({ action: "BUY", rule: "E10", target: 90, stop: 40 });
+    expect(second[0].order).toMatchObject({ action: "BUY", rule: "E10", target: 88, stop: 40 }); // X5 2: the take-profit limit
   });
 });

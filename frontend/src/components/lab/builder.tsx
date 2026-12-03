@@ -154,6 +154,7 @@ export function LabBuilder({ rulesets, initialRuleset, initialOpts, cost, since,
           </Field>
           <Toggle id="b-e11" code="E11" label="Re-arm after target" checked={opts.rearm} onChange={(rearm) => set({ rearm })} />
           <Toggle id="b-x6" code="X6" label="Quick exit (next candle against)" checked={opts.qx} onChange={(qx) => set({ qx })} />
+          <Toggle id="b-x7" code="X7" label="Close in the take-profit range" checked={opts.cx} onChange={(cx) => set({ cx })} />
           <Button onClick={run} disabled={pending} className="mt-1 w-fit">
             {pending ? <Spinner /> : <PlayIcon />} {pending ? "Replaying every session…" : "Run backtest"}
           </Button>

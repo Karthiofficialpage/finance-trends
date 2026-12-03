@@ -44,11 +44,17 @@ X1  Right: a candle's low (DOWN) / high (UP) touches the target (next level 50 p
 X2  Wrong: a candle closes back across the broken level (for R4 bets, beyond the zone's extreme).
 X3  End of day: still open at the last candle, closed there.
 X4  If one candle both touches the target and closes back across, it counts as Right.
-X5  (optional, on by default, any rule set) A low/high within `near_miss` pts (2 by default) of the
-    target counts as a touch; the exit is then at that low/high.
+X5  (optional, on by default, any rule set) Take-profit `near_miss` pts (2 by default) before the
+    target: the trade is Right once a low/high reaches `target -/+ near_miss`, and it exits at exactly
+    that price, as a resting limit order would fill (never at the candle's best low/high, which is only
+    known after the candle closed). An entry whose take-profit is not beyond its entry price is not
+    taken (skipped as X5): it would book a "win" at or behind the price it was bought/sold at.
 X6  (optional, off by default, any rule set) Quick exit: if the candle right after the entry candle closes
     against the trade (DOWN: above the entry close, UP: below it), the trade is closed at that close as
     Wrong. A target touch on that candle still wins (X1/X4).
+X7  (optional, off by default, any rule set) Close in the take-profit range: a wick reaching the X5
+    take-profit is not enough; the trade is Right only when a candle CLOSES at or beyond it (DOWN:
+    close <= target + near_miss, UP: close >= target - near_miss), and it exits at that close.
 """
 
 from dataclasses import dataclass, field
@@ -137,6 +143,7 @@ class EntryFilters:
     confirm: str = "off"  # E10: "off", "same" or "follow"
     rearm: bool = False  # E11
     quick_exit: bool = False  # X6
+    close_exit: bool = False  # X7
 
     @property
     def active(self) -> bool:
@@ -148,6 +155,7 @@ class EntryFilters:
             or self.confirm != "off"
             or self.rearm
             or self.quick_exit
+            or self.close_exit
         )
 
 
@@ -165,7 +173,8 @@ class Trade:
     exit_price: float
     outcome: Outcome
     rule: str = "E1"  # E1 grid entry, R4 third-occurrence bet, E10 bet the next candle's way
-    exit_rule: str = ""  # "X6" when the quick exit closed it, else "" (the outcome tells X1-X3)
+    exit_rule: str = ""  # "X6" quick exit, "X7" close in the take-profit range, else "" (outcome tells X1-X3)
+    take_profit: float | None = None  # X5: the limit price a win fills at (the target when X5 is off)
 
     @property
     def points(self) -> float:
@@ -291,22 +300,35 @@ class _Open:
     rule: str
 
 
+def take_profit(side: Side, target: float, tol: float) -> float:
+    """X5: the price a winning trade fills at, `tol` pts before the target."""
+    return target + tol if side is Side.DOWN else target - tol
+
+
+def has_room(side: Side, entry: float, target: float, tol: float) -> bool:
+    """X5: the take-profit is beyond the entry price, so a win is a gain."""
+    tp = take_profit(side, target, tol)
+    return tp < entry if side is Side.DOWN else tp > entry
+
+
 def _flip(
     p_side: Side,
     p_level: float,
     i: int,
     c: npt.NDArray[np.float64],
+    tol: float = 0.0,
 ) -> _Open | None:
     """E10 follow: the next candle went against the signal, so bet its way, back to the broken level.
 
     Wrong if a candle closes past the next 50-pt level the other way (UP: below level - 50, DOWN: above
-    level + 50). None when the confirming candle already closed at the target or beyond that line.
+    level + 50). None when the confirming candle already closed at the take-profit (X5) or beyond that line.
     """
     up = p_side is Side.DOWN
     stop = p_level - GRID if up else p_level + GRID
-    if (c[i] >= p_level or c[i] < stop) if up else (c[i] <= p_level or c[i] > stop):
+    side = Side.UP if up else Side.DOWN
+    if not has_room(side, float(c[i]), p_level, tol) or (c[i] < stop if up else c[i] > stop):
         return None
-    return _Open(Side.UP if up else Side.DOWN, stop, p_level, i, "E10")
+    return _Open(side, stop, p_level, i, "E10")
 
 
 def run_day(
@@ -324,6 +346,7 @@ def run_day(
     confirm: str = "off",
     rearm: bool = False,
     quick_exit: bool = False,
+    close_exit: bool = False,
 ) -> DayResult | None:
     """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted).
 
@@ -336,7 +359,8 @@ def run_day(
     and `max_trades` the E9 daily limit (0 = no limit); all off by default. `confirm` is the E10 mode:
     "off", "same" (enter on the next candle only if its color agrees) or "follow" (enter on the next
     candle in its color's direction, see `_flip` when that is against the signal). `rearm` switches E11
-    and `quick_exit` the X6 next-candle exit.
+    and `quick_exit` the X6 next-candle exit. `close_exit` (X7) needs a candle close at or past the
+    take-profit, not just a wick, and exits at that close.
     """
     if confirm not in CONFIRM_MODES:
         raise ValueError(f"confirm must be one of {CONFIRM_MODES}")
@@ -384,6 +408,7 @@ def run_day(
                 outcome,
                 t.rule,
                 exit_rule,
+                take_profit(t.side, t.target, tol),
             )
         )
 
@@ -395,10 +420,11 @@ def run_day(
             retouch = None
         exited = False
         if cur is not None:
-            if cur.side is Side.DOWN:
-                hit, reached = lo[i] <= cur.target + tol, max(lo[i], cur.target)
+            tp = take_profit(cur.side, cur.target, tol)  # X5: a resting limit order fills here
+            if close_exit:  # X7: the close, not the wick, must reach the take-profit
+                hit = c[i] <= tp if cur.side is Side.DOWN else c[i] >= tp
             else:
-                hit, reached = h[i] >= cur.target - tol, min(h[i], cur.target)
+                hit = lo[i] <= tp if cur.side is Side.DOWN else h[i] >= tp
             failed = c[i] > cur.level if cur.side is Side.DOWN else c[i] < cur.level
             entry_close = c[cur.entry_i]
             quick = (
@@ -407,7 +433,10 @@ def run_day(
                 and (c[i] > entry_close if cur.side is Side.DOWN else c[i] < entry_close)
             )
             if hit:  # X1/X5 (and X4: target wins a same-candle tie)
-                close_trade(cur, i, reached, Outcome.TARGET)
+                if close_exit:  # X7: exits at the close
+                    close_trade(cur, i, c[i], Outcome.TARGET, "X7")
+                else:
+                    close_trade(cur, i, tp, Outcome.TARGET)
                 if rearm and cur.rule == "E1":  # E11
                     spent[(cur.side, cur.level)] = i
                 cur, exited = None, True
@@ -480,10 +509,23 @@ def run_day(
                 if side is p_side or confirm == "follow":
                     if side is p_side:
                         tgt = p_level - GRID if side is Side.DOWN else p_level + GRID
-                        past = c[i] <= tgt if side is Side.DOWN else c[i] >= tgt
-                        cur = None if past else _Open(side, p_level, tgt, i, "E1")
+                        cur = _Open(side, p_level, tgt, i, "E1") if has_room(side, c[i], tgt, tol) else None
+                        tp_ = take_profit(side, tgt, tol)
                     else:
-                        cur = _flip(p_side, p_level, i, c)
+                        cur = _flip(p_side, p_level, i, c, tol)
+                        tp_ = take_profit(side, p_level, tol)
+                    if cur is None and tol > 0 and not has_room(side, c[i], tp_, 0.0):  # X5: no room
+                        skipped.append(
+                            Skip(
+                                side,
+                                p_level,
+                                times[i],
+                                float(c[i]),
+                                "X5",
+                                f"Confirmed at {c[i]:,.2f}, already past the take-profit {tp_:,.2f}",
+                            )
+                        )
+                        continue
                 if cur is not None:
                     entered += 1
                     continue
@@ -668,6 +710,18 @@ def run_day(
             pending = (side, level, i)
             continue
         target = level - GRID if side is Side.DOWN else level + GRID
+        if not has_room(side, c[i], target, tol):  # X5: the take-profit is not beyond the entry
+            skipped.append(
+                Skip(
+                    side,
+                    level,
+                    times[i],
+                    float(c[i]),
+                    "X5",
+                    f"Take-profit {take_profit(side, target, tol):,.2f} is not beyond the entry {c[i]:,.2f}",
+                )
+            )
+            continue
         cur = _Open(side, level, target, i, "E1")
         entered += 1
 
@@ -706,6 +760,7 @@ def run(
     confirm: str = "off",
     rearm: bool = False,
     quick_exit: bool = False,
+    close_exit: bool = False,
 ) -> list[DayResult]:
     """Run every session in a multi-day 1-minute OHLC frame."""
     results = []
@@ -725,6 +780,7 @@ def run(
             confirm,
             rearm,
             quick_exit,
+            close_exit,
         )
         if res is not None:
             results.append(res)

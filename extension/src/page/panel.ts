@@ -100,7 +100,7 @@ export class Panel {
             <div class="row"><b class="${cls}">${t.side === "up" ? "▲ UP" : "▼ DOWN"} · ${t.rule}</b>
               <span>${pnl === null ? "" : `<b class="${pnl >= 0 ? "up" : "down"}">${signed(pnl)}</b>`}</span></div>
             <div class="row"><span class="muted">Entry ${istClock(t.entryTime)}</span><span>${fmt(t.entryPrice)}</span></div>
-            <div class="row"><span class="muted">Target</span><span class="up">${fmt(t.target)}</span></div>
+            <div class="row"><span class="muted">${t.takeProfit === t.target ? "Target" : "Take-profit"}</span><span class="up">${fmt(t.takeProfit)}</span></div>
             <div class="row"><span class="muted">Stop (close ${t.side === "down" ? "above" : "below"})</span><span class="down">${fmt(t.level)}</span></div>
           </div>`,
         );

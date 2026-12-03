@@ -47,16 +47,16 @@ def test_down_trade_hits_target() -> None:
     assert res.combo == (Color.RED, Color.GREEN)
     (t,) = res.trades
     assert (t.side, t.level, t.target, t.outcome) == (Side.DOWN, 90, 40, Outcome.TARGET)
-    assert t.points == 34
+    assert t.points == 32  # X5 (2 pts): the take-profit limit at 42 fills, not the 39 low
 
 
 def test_down_trade_near_miss_within_tolerance_hits_target() -> None:
-    # low 41.5 stops 1.5 pts short of target 40 -> counts as a touch, exit at the low
+    # low 41.5 reaches the take-profit 42 (target 40 + 2) -> Right, filled at 42, not at the low
     res = run_day(_day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 41.5, 45)]))
     assert res is not None
     (t,) = res.trades
-    assert (t.outcome, t.exit_price) == (Outcome.TARGET, 41.5)
-    assert t.points == 32.5
+    assert (t.outcome, t.exit_price, t.take_profit) == (Outcome.TARGET, 42, 42)
+    assert t.points == 32
 
 
 def test_down_trade_miss_beyond_tolerance_stays_open() -> None:
@@ -256,7 +256,7 @@ def test_near_miss_distance_is_adjustable() -> None:
     assert run_day(near, near_miss=1).trades[0].outcome is Outcome.EOD  # type: ignore[union-attr]
     far = _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 42.5, 45)])
     (t,) = run_day(far, near_miss=3).trades  # type: ignore[union-attr]
-    assert (t.outcome, t.exit_price) == (Outcome.TARGET, 42.5)
+    assert (t.outcome, t.exit_price) == (Outcome.TARGET, 43)
     assert run_day(far, tolerance=False, near_miss=3).trades[0].outcome is Outcome.EOD  # type: ignore[union-attr]
 
 
@@ -435,7 +435,7 @@ def test_e10_follow_bets_back_to_the_broken_level() -> None:
     (t,) = res.trades
     # UP from 77 back to level 90; wrong only below the next level 40. X5: 88.5 is within 2 pts
     assert (t.rule, t.side, t.level, t.target, t.entry_price) == ("E10", Side.UP, 40, 90, 77)
-    assert (t.outcome, t.exit_price) == (Outcome.TARGET, 88.5)
+    assert (t.outcome, t.exit_price) == (Outcome.TARGET, 88)
 
 
 def test_e10_follow_flip_survives_a_dip_below_the_trigger_low() -> None:
@@ -444,7 +444,7 @@ def test_e10_follow_flip_survives_a_dip_below_the_trigger_low() -> None:
     res = run_day(_day(rows), confirm="follow")
     assert res is not None
     (t,) = res.trades
-    assert (t.side, t.outcome, t.exit_price) == (Side.UP, Outcome.TARGET, 89)
+    assert (t.side, t.outcome, t.exit_price) == (Side.UP, Outcome.TARGET, 88)
 
 
 def test_e10_follow_flip_fails_below_the_next_level() -> None:
@@ -547,3 +547,45 @@ def test_e12_a_trade_entered_before_15_00_keeps_running() -> None:
     (t,) = res.trades
     assert t.entry_time.strftime("%H:%M") == "14:59" and t.outcome is Outcome.TARGET
     assert t.exit_time.strftime("%H:%M") == "15:00"
+
+
+def test_x5_exit_fills_at_the_take_profit_not_the_candle_extreme() -> None:
+    # DOWN from 74, target 40, X5 25 -> take-profit 65; the next candle's low 50 is far past it
+    res = run_day(
+        _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 50, 70)]), near_miss=25
+    )
+    assert res is not None
+    (t,) = res.trades
+    assert (t.outcome, t.exit_price, t.take_profit, t.points) == (Outcome.TARGET, 65, 65, 9)
+
+
+def test_x5_skips_an_entry_already_past_its_take_profit() -> None:
+    # DOWN close 64 on level 90 (26 past it), target 40: with X5 25 the take-profit 65 is above the entry
+    bars = _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 63, 64), (64, 66, 60, 62)])
+    res = run_day(bars, near_miss=25)
+    assert res is not None and res.trades == []
+    assert [(s.rule, s.side) for s in res.skipped] == [("X5", Side.DOWN)]
+    assert run_day(bars, near_miss=2).trades  # type: ignore[union-attr]  # room at 2 pts: taken
+
+
+def test_x5_e10_skips_a_confirmation_already_past_its_take_profit() -> None:
+    # signal DOWN at 74 on level 90; the next red candle confirms at 60, past the take-profit 65
+    bars = _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 75, 59, 60), (60, 62, 58, 61)])
+    res = run_day(bars, near_miss=25, confirm="same")
+    assert res is not None and res.trades == []
+    assert [s.rule for s in res.skipped] == ["X5"]
+
+
+def test_x7_a_wick_into_the_take_profit_is_not_enough() -> None:
+    # DOWN from 74, target 40, X5 25 -> take-profit 65; the wick reaches 60 but the candle closes at 70
+    bars = _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 60, 70)])
+    (t,) = run_day(bars, near_miss=25, close_exit=True).trades  # type: ignore[union-attr]
+    assert t.outcome is Outcome.EOD
+    (w,) = run_day(bars, near_miss=25).trades  # type: ignore[union-attr]
+    assert (w.outcome, w.exit_price) == (Outcome.TARGET, 65)  # X7 off: the wick wins at the limit
+
+
+def test_x7_wins_on_a_close_in_the_take_profit_range_at_that_close() -> None:
+    bars = _day([(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74), (74, 74, 60, 70), (70, 70, 58, 63)])
+    (t,) = run_day(bars, near_miss=25, close_exit=True).trades  # type: ignore[union-attr]
+    assert (t.outcome, t.exit_price, t.exit_rule, t.points) == (Outcome.TARGET, 63, "X7", 11)

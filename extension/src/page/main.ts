@@ -215,6 +215,7 @@ function start() {
         confirm: settings.confirm,
         rearm: settings.rearm,
         quickExit: settings.quickExit,
+        closeExit: settings.closeExit,
       });
       const lastBar = s.bars[s.bars.length - 1] ?? null;
       const date = istDate((s.bars[0] ?? s.forming)!.time);
@@ -277,7 +278,7 @@ function start() {
         trades: result?.trades.length ?? 0,
         points: Math.round(pts * 100) / 100,
         open: result?.open
-          ? `${result.open.side.toUpperCase()} from ${result.open.entryPrice} → ${result.open.target}`
+          ? `${result.open.side.toUpperCase()} from ${result.open.entryPrice} → ${result.open.takeProfit}`
           : null,
       });
     }

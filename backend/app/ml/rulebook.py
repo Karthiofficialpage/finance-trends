@@ -287,10 +287,12 @@ RULEBOOK: tuple[Category, ...] = (
             ),
             Rule(
                 "X5",
-                "Near-miss target",
-                f"A candle's low (sell) or high (buy) within {TARGET_TOLERANCE:g} points of the target counts as a touch "
-                f"(adjustable from 0 to {MAX_TARGET_TOLERANCE:g} points). "
-                "The exit is then at that low/high, the best price actually traded.",
+                "Take-profit before the target",
+                f"Take profit {TARGET_TOLERANCE:g} points before the target "
+                f"(adjustable from 0 to {MAX_TARGET_TOLERANCE:g} points): the trade is right once a candle's low "
+                "(sell) or high (buy) reaches that price, and it exits at exactly that price, as a limit order "
+                "would fill, not at the candle's low/high. An entry whose take-profit is not beyond its entry "
+                "price is skipped: it could only book a 'win' at or below what it paid.",
                 "2026-11-30",
                 note="Optional and on by default. Works with every rule set: set the distance or switch it off (exact touch only) "
                 "next to the rule-set picker in the replay page or in the extension popup.",
@@ -305,6 +307,17 @@ RULEBOOK: tuple[Category, ...] = (
                 "2026-12-03",
                 note="Optional and off by default. Works with every rule set and every entry (E1, E10, R4). "
                 "Switch it on next to the rule-set picker in the replay page, on the live page or in the lab.",
+                optional=True,
+            ),
+            Rule(
+                "X7",
+                "Close in the take-profit range",
+                "A wick reaching the take-profit (X5) is not enough: the trade is right only when a candle "
+                "closes at or beyond it (for a sell, a close at or below target + the X5 distance; for a buy, "
+                "at or above target - the X5 distance). The exit is at that close.",
+                "2026-12-03",
+                note="Optional and off by default. Works with every rule set and every entry (E1, E10, R4), "
+                "and uses the X5 distance you set (the exact target when X5 is off).",
                 optional=True,
             ),
         ),

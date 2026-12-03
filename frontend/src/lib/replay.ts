@@ -20,6 +20,7 @@ export type OpenTrade = {
   entry_time: number;
   entry_price: number;
   rule: string;
+  take_profit: number; // X5: the limit price a win fills at
 };
 
 export type ReplayFrame = {
@@ -58,6 +59,7 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter,
           confirm: parseConfirm(full.rules.confirm),
           rearm: full.rules.rearm ?? false,
           quickExit: full.rules.quick_exit ?? false,
+          closeExit: full.rules.close_exit ?? false,
         }) : null;
   const doji = n >= 2 && full.anchor === null;
 
@@ -77,6 +79,7 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter,
       minutes: Math.round((t.exitTime - t.entryTime) / 60),
       rule: t.rule,
       ...(t.exitRule ? { exit_rule: t.exitRule } : {}),
+      take_profit: t.takeProfit,
     };
   });
   const skipped: Skip[] = (r?.skipped ?? []).map((s) => ({
@@ -243,5 +246,6 @@ function openTrade(t: CoreOpen): OpenTrade {
     entry_time: web(t.entryTime),
     entry_price: t.entryPrice,
     rule: t.rule,
+    take_profit: t.takeProfit,
   };
 }

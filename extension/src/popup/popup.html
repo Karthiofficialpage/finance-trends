@@ -285,6 +285,21 @@
           <li>Every entry (E1, E10, R4). Every rule set. Off by default.</li>
         </ul>
       </div>
+      <div class="x5">
+        <label><input type="checkbox" id="close-exit" /> X7 close in range</label>
+        <button type="button" class="info" id="x7-info-toggle" aria-expanded="false" aria-controls="x7-info"
+          aria-label="About rule X7" title="About rule X7">i</button>
+      </div>
+      <div class="rulebook" id="x7-info" hidden>
+        <p><b>X7 · Close in the take-profit range</b> <span class="tag" id="x7-state"></span></p>
+        <h3>Rule</h3>
+        <p>A wick reaching the take-profit (target ∓ the X5 distance) is not enough: the trade is Right only when a
+          candle closes at or beyond it, and it exits at that close.</p>
+        <h3>Where it is applied</h3>
+        <ul>
+          <li>Every entry (E1, E10, R4). Every rule set. Uses the X5 distance you set. Off by default.</li>
+        </ul>
+      </div>
     </section>
     <section>
       <h2>Show on chart</h2>

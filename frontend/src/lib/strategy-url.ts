@@ -31,6 +31,7 @@ export type StrategyOpts = {
   conf: ConfirmMode; // E10 next-candle confirmation
   rearm: boolean; // E11 re-arm after target
   qx: boolean; // X6 quick exit when the next candle closes against the trade
+  cx: boolean; // X7 a win needs a candle close at/past the take-profit
   scalp: ScalpId; // the scalp preset the replay page shows next to the grid
 };
 
@@ -64,6 +65,7 @@ export const DEFAULT_OPTS: StrategyOpts = {
   conf: "off",
   rearm: false,
   qx: false,
+  cx: false,
   scalp: DEFAULT_SCALP,
 };
 
@@ -76,6 +78,7 @@ export const filtersOf = (o: StrategyOpts): EntryFilters => ({
   confirm: o.conf,
   rearm: o.rearm,
   quickExit: o.qx,
+  closeExit: o.cx,
 });
 
 /** E10 choices for the pickers: [mode, label]. */
@@ -139,10 +142,11 @@ export type OptsParams = {
   conf?: unknown;
   rearm?: unknown;
   qx?: unknown;
+  cx?: unknown;
   scalp?: unknown;
 };
 
-/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>`, `conf=same|follow`, `rearm=on`, `qx=on` and `scalp=<id>`. */
+/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>`, `conf=same|follow`, `rearm=on`, `qx=on`, `cx=on` and `scalp=<id>`. */
 export function parseOpts(p: OptsParams): StrategyOpts {
   const [emin, emax] = parseWindow(p.win);
   return {
@@ -158,6 +162,7 @@ export function parseOpts(p: OptsParams): StrategyOpts {
     conf: parseConfirm(p.conf),
     rearm: p.rearm === "on",
     qx: p.qx === "on",
+    cx: p.cx === "on",
     scalp: parseScalp(p.scalp) ?? DEFAULT_SCALP,
   };
 }
@@ -185,6 +190,7 @@ export function strategyHref(day: string | null, ruleset: string, opts: Strategy
   if (opts.conf !== "off") q.set("conf", opts.conf);
   if (opts.rearm) q.set("rearm", "on");
   if (opts.qx) q.set("qx", "on");
+  if (opts.cx) q.set("cx", "on");
   if (opts.scalp !== DEFAULT_SCALP) q.set("scalp", opts.scalp);
   return `/strategy?${q}` as const;
 }
@@ -230,10 +236,12 @@ export const rearmLabel = (n: StrategyOpts) => (n.rearm ? "E11 re-arm" : "");
 
 /** Short label, "X6 quick exit" (or "" when switched off). */
 export const quickExitLabel = (n: StrategyOpts) => (n.qx ? "X6 quick exit" : "");
+/** Short label, "X7 close in range" (or "" when switched off). */
+export const closeExitLabel = (n: StrategyOpts) => (n.cx ? "X7 close in range" : "");
 
 /** Every active option's short label, e.g. "X5 ±2 + E4 30 min + E7 trend". */
 export const optsLabel = (n: StrategyOpts) =>
-  [nearMissLabel(n), watchLabel(n), fvgLabel(n), failWaitLabel(n), trendLabel(n), windowLabel(n), maxTradesLabel(n), confirmLabel(n), rearmLabel(n), quickExitLabel(n)]
+  [nearMissLabel(n), watchLabel(n), fvgLabel(n), failWaitLabel(n), trendLabel(n), windowLabel(n), maxTradesLabel(n), confirmLabel(n), rearmLabel(n), quickExitLabel(n), closeExitLabel(n)]
     .filter(Boolean)
     .join(" + ");
 
@@ -251,6 +259,7 @@ export const labOpts = (c: LabConfig): StrategyOpts => ({
   conf: parseConfirm(c.confirm),
   rearm: c.rearm ?? false,
   qx: c.quick_exit ?? false,
+  cx: c.close_exit ?? false,
   scalp: DEFAULT_SCALP,
 });
 
@@ -264,6 +273,7 @@ export const x5Query = (n: StrategyOpts) =>
   (n.conf !== "off" ? `&confirm=${n.conf}` : "") +
   (n.rearm ? "&rearm=true" : "") +
   (n.qx ? "&quick_exit=true" : "") +
+  (n.cx ? "&close_exit=true" : "") +
   (n.emin !== null ? `&entry_min=${n.emin}` : "") +
   (n.emax !== null ? `&entry_max=${n.emax}` : "");
 

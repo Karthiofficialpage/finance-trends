@@ -103,6 +103,7 @@ def _result(
         f.confirm,
         f.rearm,
         f.quick_exit,
+        f.close_exit,
     )
 
 
@@ -203,6 +204,7 @@ def day_detail(
             minutes=int((t.exit_time - t.entry_time).total_seconds() // 60),
             rule=t.rule,
             exit_rule=t.exit_rule,
+            take_profit=round(t.take_profit if t.take_profit is not None else t.target, 2),
         )
         for t in (res.trades if res else [])
     ]
@@ -256,6 +258,7 @@ def day_detail(
             confirm=filters.confirm,
             rearm=filters.rearm,
             quick_exit=filters.quick_exit,
+            close_exit=filters.close_exit,
         ),
         levels=levels,
         bars=[
@@ -301,6 +304,7 @@ def month_summary(
         confirm=filters.confirm,
         rearm=filters.rearm,
         quick_exit=filters.quick_exit,
+        close_exit=filters.close_exit,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),

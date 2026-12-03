@@ -45,6 +45,7 @@ export type EntryFilters = {
   confirm?: ConfirmMode; // E10 (missing = off)
   rearm?: boolean; // E11: after a target, wait for price to touch the level again (missing = off)
   quickExit?: boolean; // X6: close if the candle after the entry closes against the trade (missing = off)
+  closeExit?: boolean; // X7: a win needs a close at/past the take-profit, exits at that close (missing = off)
 };
 export const NO_FILTERS: EntryFilters = {
   trend: false,
@@ -54,6 +55,7 @@ export const NO_FILTERS: EntryFilters = {
   confirm: "off",
   rearm: false,
   quickExit: false,
+  closeExit: false,
 };
 
 /** E5: the direction of the fair value gap the 3 candles j-2..j leave, if any. */
@@ -152,16 +154,26 @@ export function levelsFor(bars: Bar[], anchor: number): number[] {
 
 type Open = { side: Side; level: number; target: number; entryI: number; rule: Trade["rule"] };
 
+/** X5: the price a winning trade fills at, `tol` pts before the target. */
+export const takeProfit = (side: Side, target: number, tol: number) => (side === "down" ? target + tol : target - tol);
+
+/** X5: the take-profit is beyond the entry price, so a win is a gain. */
+export function hasRoom(side: Side, entry: number, target: number, tol: number): boolean {
+  const tp = takeProfit(side, target, tol);
+  return side === "down" ? tp < entry : tp > entry;
+}
+
 /**
  * E10 follow: the next candle went against the signal, so bet its way, back to the broken level.
  * Wrong if a candle closes past the next 50-pt level the other way (UP: below level - 50, DOWN: above
- * level + 50). Null when the confirming candle already closed at the target or beyond that line.
+ * level + 50). Null when the confirming candle already closed at the take-profit (X5) or beyond that line.
  */
-function flip(pSide: Side, pLevel: number, i: number, c: number[]): Open | null {
+function flip(pSide: Side, pLevel: number, i: number, c: number[], tol = 0): Open | null {
   const up = pSide === "down";
   const stop = up ? pLevel - GRID : pLevel + GRID;
-  if (up ? c[i] >= pLevel || c[i] < stop : c[i] <= pLevel || c[i] > stop) return null;
-  return { side: up ? "up" : "down", level: stop, target: pLevel, entryI: i, rule: "E10" };
+  const side: Side = up ? "up" : "down";
+  if (!hasRoom(side, c[i], pLevel, tol) || (up ? c[i] < stop : c[i] > stop)) return null;
+  return { side, level: stop, target: pLevel, entryI: i, rule: "E10" };
 }
 
 const NUM = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -211,10 +223,11 @@ export function runDay(
   const confirm = filters.confirm ?? "off"; // E10
   const rearm = filters.rearm ?? false; // E11
   const quickExit = filters.quickExit ?? false; // X6
+  const closeExit = filters.closeExit ?? false; // X7
   const spent = new Map<string, [Side, number, number]>(); // E11: won E1 trades' (side, level) -> exit candle
   let pending: [Side, number, number] | null = null; // E10: (side, level, trigger candle) to decide
 
-  const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"], exitRule?: "X6") => {
+  const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"], exitRule?: "X6" | "X7") => {
     trades.push({
       side: t.side,
       level: t.level,
@@ -226,6 +239,7 @@ export function runDay(
       outcome,
       rule: t.rule,
       ...(exitRule ? { exitRule } : {}),
+      takeProfit: takeProfit(t.side, t.target, tol),
     });
   };
   const skip = (side: Side, level: number, i: number, rule: string, reason: string) =>
@@ -240,13 +254,15 @@ export function runDay(
     let exited = false;
     if (cur !== null) {
       const down = cur.side === "down";
-      const hit = down ? lo[i] <= cur.target + tol : h[i] >= cur.target - tol;
-      const reached = down ? Math.max(lo[i], cur.target) : Math.min(h[i], cur.target);
+      const tp = takeProfit(cur.side, cur.target, tol); // X5: a resting limit order fills here
+      // X7: the close, not the wick, must reach the take-profit
+      const hit = closeExit ? (down ? c[i] <= tp : c[i] >= tp) : down ? lo[i] <= tp : h[i] >= tp;
       const failed = cur.side === "down" ? c[i] > cur.level : c[i] < cur.level;
       const entryClose = c[cur.entryI];
       const quick = quickExit && i === cur.entryI + 1 && (down ? c[i] > entryClose : c[i] < entryClose);
       if (hit) {
-        closeTrade(cur, i, reached, "target"); // X1/X5 (and X4: target wins a same-candle tie)
+        if (closeExit) closeTrade(cur, i, c[i], "target", "X7"); // X7: exits at the close
+        else closeTrade(cur, i, tp, "target"); // X1/X5 (and X4: target wins a same-candle tie)
         if (rearm && cur.rule === "E1") spent.set(`${cur.side}|${cur.level}`, [cur.side, cur.level, i]); // E11
         cur = null;
         exited = true;
@@ -310,12 +326,19 @@ export function runDay(
       if (color !== "doji") {
         const nside: Side = color === "green" ? "up" : "down";
         if (nside === pSide || confirm === "follow") {
+          let tp: number;
           if (nside === pSide) {
             const tgt = nside === "down" ? pLevel - GRID : pLevel + GRID;
-            const past = nside === "down" ? c[i] <= tgt : c[i] >= tgt;
-            cur = past ? null : { side: nside, level: pLevel, target: tgt, entryI: i, rule: "E1" };
+            cur = hasRoom(nside, c[i], tgt, tol) ? { side: nside, level: pLevel, target: tgt, entryI: i, rule: "E1" } : null;
+            tp = takeProfit(nside, tgt, tol);
           } else {
-            cur = flip(pSide, pLevel, i, c);
+            cur = flip(pSide, pLevel, i, c, tol);
+            tp = takeProfit(nside, pLevel, tol);
+          }
+          if (cur === null && tol > 0 && !hasRoom(nside, c[i], tp, 0)) {
+            // X5: no room
+            skipped.push({ side: nside, level: pLevel, time: times[i], price: c[i], rule: "X5", reason: `Confirmed at ${fmt(c[i])}, already past the take-profit ${fmt(tp)}` });
+            continue;
           }
           if (cur !== null) {
             entered++;
@@ -441,6 +464,11 @@ export function runDay(
       continue;
     }
     const target = side === "down" ? level - GRID : level + GRID;
+    if (!hasRoom(side, c[i], target, tol)) {
+      // X5: the take-profit is not beyond the entry
+      skip(side, level, i, "X5", `Take-profit ${fmt(takeProfit(side, target, tol))} is not beyond the entry ${fmt(c[i])}`);
+      continue;
+    }
     cur = { side, level, target, entryI: i, rule: "E1" };
     entered++;
   }
@@ -457,6 +485,7 @@ export function runDay(
         entryTime: times[cur.entryI],
         entryPrice: c[cur.entryI],
         rule: cur.rule,
+        takeProfit: takeProfit(cur.side, cur.target, tol),
       };
     }
   }

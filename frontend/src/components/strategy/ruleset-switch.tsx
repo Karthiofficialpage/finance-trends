@@ -58,13 +58,14 @@ type Props = {
   e10Rule?: Rule;
   e11Rule?: Rule;
   x6Rule?: Rule;
+  x7Rule?: Rule;
 };
 
 /** E8 windows offered in the picker (pts past the level); the one in the URL is added when it is not listed. */
 const WINDOWS = ["", "15-20", "17-25", "17-30", "20-30"];
 const DAILY_LIMITS = [0, 1, 2, 3, 5];
 
-export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule, x6Rule }: Props) {
+export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule, x6Rule, x7Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const go = (rs: string, n: StrategyOpts) =>
@@ -302,6 +303,19 @@ export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts,
           <span className="font-mono text-muted-foreground">X6</span> Quick exit
         </Label>
         <RuleInfo id="X6" rule={x6Rule} state={opts.qx ? "On" : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Switch
+          id="x7"
+          size="sm"
+          checked={opts.cx}
+          onCheckedChange={(cx) => go(current, { ...opts, cx })}
+          aria-label="X7 close in the take-profit range"
+        />
+        <Label htmlFor="x7" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">X7</span> Close in range
+        </Label>
+        <RuleInfo id="X7" rule={x7Rule} state={opts.cx ? "On" : "Off"} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Label htmlFor="scalp" className="text-sm font-normal">

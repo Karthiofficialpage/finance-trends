@@ -45,6 +45,7 @@ export type Settings = {
   maxTrades: number; // E9: entries a day, 0 = no limit
   rearm: boolean; // E11: after a target, wait for price to touch the level again, off by default
   quickExit: boolean; // X6: close if the candle after the entry closes against the trade, off by default
+  closeExit: boolean; // X7: a win needs a candle close at/past the take-profit, exits at that close; off by default
   confirm: ConfirmMode; // E10: decide a grid entry on the next candle ("same" / "follow"), off by default
   layers: Layers;
   panel: boolean;
@@ -65,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   maxTrades: 0,
   rearm: false,
   quickExit: false,
+  closeExit: false,
   confirm: "off",
   layers: { levels: true, trades: true, skips: true, zones: true, fvg: false, labels: true },
   panel: true,
@@ -111,7 +113,7 @@ export function parseWindow(v: string): [number | null, number | null] {
 }
 
 type SuffixOpts = Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch"> &
-  Partial<Pick<Settings, "fairValueGap" | "failWait" | "trend" | "entryMin" | "entryMax" | "maxTrades" | "confirm" | "rearm" | "quickExit">>;
+  Partial<Pick<Settings, "fairValueGap" | "failWait" | "trend" | "entryMin" | "entryMax" | "maxTrades" | "confirm" | "rearm" | "quickExit" | "closeExit">>;
 
 /** Short rule-set suffix for X5, X6 and E4-E11, e.g. " + X5 ±2 + E4 30 min + E10 follow" (each left out when switched off). */
 export const optsSuffix = (s: SuffixOpts) =>
@@ -126,7 +128,8 @@ export const optsSuffix = (s: SuffixOpts) =>
   (s.maxTrades ? ` + E9 ${s.maxTrades}/day` : "") +
   (s.confirm && s.confirm !== "off" ? ` + E10 ${s.confirm}` : "") +
   (s.rearm ? " + E11 re-arm" : "") +
-  (s.quickExit ? " + X6 quick exit" : "");
+  (s.quickExit ? " + X6 quick exit" : "") +
+  (s.closeExit ? " + X7 close in range" : "");
 
 export function normalizeSettings(raw: unknown): Settings {
   const s = (raw ?? {}) as Partial<Settings>;
@@ -150,6 +153,7 @@ export function normalizeSettings(raw: unknown): Settings {
     maxTrades: clampMaxTrades(s.maxTrades),
     rearm: typeof s.rearm === "boolean" ? s.rearm : DEFAULT_SETTINGS.rearm,
     quickExit: typeof s.quickExit === "boolean" ? s.quickExit : DEFAULT_SETTINGS.quickExit,
+    closeExit: typeof s.closeExit === "boolean" ? s.closeExit : DEFAULT_SETTINGS.closeExit,
     confirm: CONFIRM_MODES.includes(s.confirm as ConfirmMode) ? (s.confirm as ConfirmMode) : DEFAULT_SETTINGS.confirm,
     layers,
     panel: typeof s.panel === "boolean" ? s.panel : DEFAULT_SETTINGS.panel,

@@ -40,6 +40,7 @@ export function decodeAdopted(value: string | undefined): Adopted | null {
       conf: get("conf"),
       rearm: get("rearm"),
       qx: get("qx"),
+      cx: get("cx"),
     });
     return { name, ruleset, opts };
   } catch {
