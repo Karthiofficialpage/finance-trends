@@ -26,6 +26,8 @@ const options = {
   bundle: true,
   // the strategy + alert core is shared with the web app
   alias: { "@trend/core": join(root, "../frontend/src/lib/trend-core") },
+  // one stamp per build: the popup compares it with the chart's script to spot a tab still running an old build
+  define: { __BUILD__: JSON.stringify(new Date().toISOString()) },
   format: "iife",
   target: "chrome120",
   legalComments: "none",

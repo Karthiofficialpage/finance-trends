@@ -38,6 +38,7 @@ describe.each(files)("%s", (file) => {
     [rs, "E10 follow + E4/E6/E9", true, 2, 30, `${rs}/follow30max2`, false, true, { ...NO_FILTERS, maxTrades: 2, confirm: "follow" }],
     [rs, "E11 re-arm", true, 2, 0, `${rs}/rearm`, false, false, { ...NO_FILTERS, rearm: true }],
     [rs, "E11 + E10 follow + E4", true, 2, 30, `${rs}/rearmfollow`, false, false, { ...NO_FILTERS, confirm: "follow", rearm: true }],
+    [rs, "E8 17-25 + E10 same", true, 2, 0, `${rs}/windowsame`, false, false, { ...NO_FILTERS, entryMin: 17, entryMax: 25, confirm: "same" }],
   ]) as [string, string, boolean, number, number, string, boolean?, boolean?, EntryFilters?][];
   it.each(cases)("rule set %s (%s) matches Python on every day", (rs, _label, tolerance, nearMiss, watch, key, fvg, fw, filters) => {
     let compared = 0;

@@ -1,6 +1,8 @@
 import { RULESETS } from "@trend/core/strategy";
 import { clampNearMiss, clampWatch, normalizeSettings, parseWindow, windowValue, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
 
+declare const __BUILD__: string;
+
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
@@ -181,6 +183,8 @@ async function refreshStatus() {
   try {
     const s = (await chrome.tabs.sendMessage(tab.id, { type: "trend-status" })) as Status | undefined;
     if (!s) return;
+    // The chart keeps the script it loaded with until the tab is refreshed: an older one ignores newer settings.
+    $("#stale").hidden = s.build === __BUILD__;
     const pts = s.points ?? 0;
     box.innerHTML = [
       `<b>${esc(s.symbol ?? "")}</b> ${esc(s.message)}`,

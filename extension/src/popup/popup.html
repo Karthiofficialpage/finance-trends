@@ -29,6 +29,9 @@
       .layers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
       .layers label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
       input[type="checkbox"] { accent-color: var(--accent); }
+      #stale { margin: 10px 14px 0; padding: 8px 10px; border-radius: 6px; line-height: 1.4;
+        border: 1px solid var(--down); color: var(--fg); }
+      #stale[hidden] { display: none; }
       #status { color: var(--muted); line-height: 1.45; }
       #status b { color: var(--fg); }
       .up { color: var(--up) !important; } .down { color: var(--down) !important; }
@@ -61,6 +64,10 @@
       <h1>Trend</h1>
       <label><input type="checkbox" id="enabled" /> On</label>
     </header>
+    <div id="stale" hidden>
+      <b>The chart is running an older version of Trend.</b> It ignores settings added since then, so its
+      trades won't match the web app. Refresh the TradingView tab.
+    </div>
     <section>
       <h2>Rule set</h2>
       <div class="rs" id="rulesets"></div>

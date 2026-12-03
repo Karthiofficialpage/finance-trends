@@ -162,6 +162,7 @@ export type Status = {
   trades?: number;
   points?: number;
   open?: string | null;
+  build?: string; // the page script's build stamp (missing in builds before it was added)
 };
 
 /** What a desktop notification needs (built from an Alert in the page). */

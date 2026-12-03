@@ -15,6 +15,8 @@ import { Overlay, type Scene } from "./overlay";
 import { Panel } from "./panel";
 import { TvChart } from "./tv";
 
+declare const __BUILD__: string;
+
 declare global {
   interface Window {
     __trendExt?: boolean;
@@ -46,7 +48,8 @@ function start() {
 
   const post = (msg: PageMessage) => window.postMessage(msg, window.location.origin);
 
-  const report = (status: Status) => {
+  const report = (raw: Status) => {
+    const status: Status = { ...raw, build: __BUILD__ };
     const s = JSON.stringify(status);
     if (s === lastStatus) return;
     lastStatus = s;

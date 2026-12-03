@@ -5,6 +5,9 @@ let audio: AudioContext | null = null;
 
 /** A short chime: rising for an entry, two notes for an exit, one soft note otherwise. */
 export function chime(kind: Alert["kind"], tone: Tone) {
+  // Before the first click or key press on the page Chrome blocks sound, and creating or resuming an
+  // AudioContext then logs a warning (shown on the extension's Errors page). Skip quietly instead.
+  if (typeof navigator !== "undefined" && navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   try {
     audio ??= new AudioContext();
     if (audio.state === "suspended") void audio.resume();
@@ -38,15 +41,14 @@ export function chime(kind: Alert["kind"], tone: Tone) {
 }
 
 // Chrome only lets a page play sound after the user has interacted with it once.
-if (typeof window !== "undefined") window.addEventListener(
-  "pointerdown",
-  () => {
+if (typeof window !== "undefined") {
+  const unlock = () => {
     try {
       audio ??= new AudioContext();
       void audio.resume();
     } catch {
       /* ignore */
     }
-  },
-  { capture: true },
-);
+  };
+  for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, unlock, { capture: true });
+}
