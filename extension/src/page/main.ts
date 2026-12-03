@@ -192,6 +192,10 @@ function start() {
       const rs = RULESETS[settings.ruleset];
       const result = runDay(s.bars, rs, s.final, settings.targetTolerance, settings.nearMiss, settings.openingWatch, settings.fairValueGap, settings.failWait, {
         ...NO_FILTERS,
+        trend: settings.trend,
+        entryMin: settings.entryMin,
+        entryMax: settings.entryMax,
+        maxTrades: settings.maxTrades,
         confirm: settings.confirm,
       });
       const lastBar = s.bars[s.bars.length - 1] ?? null;

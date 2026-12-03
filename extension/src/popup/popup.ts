@@ -1,5 +1,5 @@
 import { RULESETS } from "@trend/core/strategy";
-import { clampNearMiss, clampWatch, normalizeSettings, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
+import { clampNearMiss, clampWatch, normalizeSettings, parseWindow, windowValue, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type Status } from "../shared";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -82,6 +82,39 @@ function bindToggles() {
   fw.addEventListener("change", () =>
     void save({ failWait: fw.checked }).then(() => (renderE6(), refreshStatus())),
   );
+  const trend = $<HTMLInputElement>("#trend");
+  const renderE7 = () => {
+    trend.checked = settings.trend;
+    $("#e7-state").textContent = settings.trend ? "On" : "Off";
+  };
+  renderE7();
+  trend.addEventListener("change", () => void save({ trend: trend.checked }).then(() => (renderE7(), refreshStatus())));
+
+  const win = $<HTMLSelectElement>("#window");
+  const renderE8 = () => {
+    const v = windowValue(settings);
+    if (v && ![...win.options].some((o) => o.value === v)) win.add(new Option(`${v.replace("-", "–")} pts`, v));
+    win.value = v;
+    $("#e8-state").textContent = v ? `${v.replace("-", "–")} pts` : "Off";
+  };
+  renderE8();
+  win.addEventListener("change", () => {
+    const [entryMin, entryMax] = parseWindow(win.value);
+    void save({ entryMin, entryMax }).then(() => (renderE8(), refreshStatus()));
+  });
+
+  const maxTrades = $<HTMLSelectElement>("#max-trades");
+  const renderE9 = () => {
+    const v = String(settings.maxTrades);
+    if (![...maxTrades.options].some((o) => o.value === v)) maxTrades.add(new Option(`At most ${v}`, v));
+    maxTrades.value = v;
+    $("#e9-state").textContent = settings.maxTrades > 0 ? `${settings.maxTrades} a day` : "Off";
+  };
+  renderE9();
+  maxTrades.addEventListener("change", () =>
+    void save(normalizeSettings({ ...settings, maxTrades: Number(maxTrades.value) })).then(() => (renderE9(), refreshStatus())),
+  );
+
   const confirm = $<HTMLSelectElement>("#confirm");
   const renderE10 = () => {
     confirm.value = settings.confirm;
@@ -91,7 +124,7 @@ function bindToggles() {
   confirm.addEventListener("change", () =>
     void save(normalizeSettings({ ...settings, confirm: confirm.value })).then(() => (renderE10(), refreshStatus())),
   );
-  for (const id of ["x5", "e4", "e5", "e6", "e10"]) {
+  for (const id of ["x5", "e4", "e5", "e6", "e7", "e8", "e9", "e10"]) {
     const infoToggle = $<HTMLButtonElement>(`#${id}-info-toggle`);
     infoToggle.addEventListener("click", () => {
       const open = infoToggle.getAttribute("aria-expanded") !== "true";

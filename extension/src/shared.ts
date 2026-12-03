@@ -3,8 +3,10 @@ import {
   CONFIRM_MODES,
   type ConfirmMode,
   DEFAULT_RULESET,
+  MAX_ENTRY_DISTANCE,
   MAX_OPENING_WATCH,
   MAX_TARGET_TOLERANCE,
+  MAX_TRADES_PER_DAY,
   OPENING_WATCH,
   RULESETS,
   TARGET_TOLERANCE,
@@ -36,6 +38,10 @@ export type Settings = {
   openingWatch: number; // E4: minutes after the open with no entries (0 = off, up to MAX_OPENING_WATCH)
   fairValueGap: boolean; // E5: grid entries need a fair value gap in their direction (any rule set, off by default)
   failWait: boolean; // E6: after a failed trade, wait for a target 50 pts away to be touched (any rule set, off by default)
+  trend: boolean; // E7: grid entries only with the day (price vs its first open), off by default
+  entryMin: number | null; // E8: entry window, pts past the level (null = no bound)
+  entryMax: number | null;
+  maxTrades: number; // E9: entries a day, 0 = no limit
   confirm: ConfirmMode; // E10: decide a grid entry on the next candle ("same" / "follow"), off by default
   layers: Layers;
   panel: boolean;
@@ -50,6 +56,10 @@ export const DEFAULT_SETTINGS: Settings = {
   openingWatch: OPENING_WATCH,
   fairValueGap: false,
   failWait: false,
+  trend: false,
+  entryMin: null,
+  entryMax: null,
+  maxTrades: 0,
   confirm: "off",
   layers: { levels: true, trades: true, skips: true, zones: true, fvg: false, labels: true },
   panel: true,
@@ -70,14 +80,45 @@ export function clampWatch(v: unknown): number {
   return Math.min(MAX_OPENING_WATCH, Math.max(0, Math.round(n)));
 }
 
-/** Short rule-set suffix for X5, E4, E5, E6 and E10, e.g. " + X5 ±2 + E4 30 min + E10 follow" (each left out when switched off). */
-export const optsSuffix = (
-  s: Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch"> & { fairValueGap?: boolean; failWait?: boolean; confirm?: ConfirmMode },
-) =>
+/** E8 bound: 0 to MAX_ENTRY_DISTANCE in 0.5-pt steps, or null (no bound). */
+export function clampEntry(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return null;
+  return Math.min(MAX_ENTRY_DISTANCE, Math.max(0, Math.round(n * 2) / 2));
+}
+
+/** E9 entries a day: whole numbers 0 (no limit) to MAX_TRADES_PER_DAY. */
+export function clampMaxTrades(v: unknown): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(MAX_TRADES_PER_DAY, Math.max(0, Math.round(n)));
+}
+
+/** "17-25" (E8 window as the popup's select value), "" when off. */
+export const windowValue = (s: Pick<Settings, "entryMin" | "entryMax">) =>
+  s.entryMin === null && s.entryMax === null ? "" : `${s.entryMin ?? ""}-${s.entryMax ?? ""}`;
+
+/** "17-25" / "17-" / "-25" -> bounds; anything else (or min > max) -> no window. */
+export function parseWindow(v: string): [number | null, number | null] {
+  if (!/^\d*\.?\d*-\d*\.?\d*$/.test(v)) return [null, null];
+  const [a, b] = v.split("-").map((x) => (x === "" ? null : clampEntry(x)));
+  return a !== null && b !== null && a > b ? [null, null] : [a, b];
+}
+
+type SuffixOpts = Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch"> &
+  Partial<Pick<Settings, "fairValueGap" | "failWait" | "trend" | "entryMin" | "entryMax" | "maxTrades" | "confirm">>;
+
+/** Short rule-set suffix for X5 and E4-E10, e.g. " + X5 ±2 + E4 30 min + E10 follow" (each left out when switched off). */
+export const optsSuffix = (s: SuffixOpts) =>
   (s.targetTolerance ? ` + X5 ±${s.nearMiss}` : "") +
   (s.openingWatch > 0 ? ` + E4 ${s.openingWatch} min` : "") +
   (s.fairValueGap ? " + E5 FVG" : "") +
   (s.failWait ? " + E6 wait" : "") +
+  (s.trend ? " + E7 trend" : "") +
+  ((s.entryMin ?? null) !== null || (s.entryMax ?? null) !== null
+    ? ` + E8 ${s.entryMin ?? ""}-${s.entryMax ?? ""}`
+    : "") +
+  (s.maxTrades ? ` + E9 ${s.maxTrades}/day` : "") +
   (s.confirm && s.confirm !== "off" ? ` + E10 ${s.confirm}` : "");
 
 export function normalizeSettings(raw: unknown): Settings {
@@ -93,6 +134,13 @@ export function normalizeSettings(raw: unknown): Settings {
     openingWatch: clampWatch(s.openingWatch),
     fairValueGap: typeof s.fairValueGap === "boolean" ? s.fairValueGap : DEFAULT_SETTINGS.fairValueGap,
     failWait: typeof s.failWait === "boolean" ? s.failWait : DEFAULT_SETTINGS.failWait,
+    trend: typeof s.trend === "boolean" ? s.trend : DEFAULT_SETTINGS.trend,
+    ...(() => {
+      const lo = clampEntry(s.entryMin);
+      const hi = clampEntry(s.entryMax);
+      return lo !== null && hi !== null && lo > hi ? { entryMin: null, entryMax: null } : { entryMin: lo, entryMax: hi };
+    })(),
+    maxTrades: clampMaxTrades(s.maxTrades),
     confirm: CONFIRM_MODES.includes(s.confirm as ConfirmMode) ? (s.confirm as ConfirmMode) : DEFAULT_SETTINGS.confirm,
     layers,
     panel: typeof s.panel === "boolean" ? s.panel : DEFAULT_SETTINGS.panel,
