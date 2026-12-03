@@ -7,6 +7,7 @@
  * start line is returned as soon as the two opening candles have closed.
  */
 import type { Bar, Color, DayResult, OpenTrade, PendingSignal, RuleSet, Side, Skip, Trade, ZoneResult } from "./types";
+import { istMinute } from "./session";
 import { GRID, TRIGGER, type Zone, ZoneTracker } from "./zones";
 
 export { GRID, TRIGGER };
@@ -28,6 +29,8 @@ export const FVG_LOOKBACK = 2;
 export const MAX_ENTRY_DISTANCE = 100;
 /** E9: the largest daily limit the API and UIs accept. */
 export const MAX_TRADES_PER_DAY = 20;
+/** E12: no new entries from this time of day (minutes, IST): 15:00. Candles after it still show. */
+export const ENTRY_CUTOFF = 15 * 60;
 
 /** E10 next-candle confirmation: off, "same" (enter only if the next candle agrees) or "follow" (its way). */
 export type ConfirmMode = "off" | "same" | "follow";
@@ -283,6 +286,21 @@ export function runDay(
     }
 
     if (exited) continue; // no new entries on the candle that closed a trade
+
+    if (istMinute(times[i]) >= ENTRY_CUTOFF) {
+      // E12: observe only
+      const late = `at or after the ${String(Math.floor(ENTRY_CUTOFF / 60)).padStart(2, "0")}:${String(ENTRY_CUTOFF % 60).padStart(2, "0")} entry cutoff`;
+      if (pending !== null) {
+        skip(pending[0], pending[1], pending[2], "E12", `Confirmation ${late}`);
+        pending = null;
+      }
+      if (third !== null) {
+        const z = third.zone;
+        skip(z.res ? "down" : "up", z.edge, i, "E12", `3rd ${z.res ? "resistance" : "support"} occurrence ${late}`);
+      }
+      if (sig !== null) skip(sig[0], sig[1], i, "E12", `Signal ${late}`);
+      continue;
+    }
 
     if (pending !== null) {
       // E10: this candle's color decides the direction

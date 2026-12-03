@@ -522,3 +522,28 @@ def test_x6_up_trade_closes_on_a_lower_next_close() -> None:
     assert res is not None
     (t,) = res.trades
     assert (t.side, t.outcome, t.exit_rule, t.exit_price) == (Side.UP, Outcome.FAILED, "X6", 103.0)
+
+
+# --- E12: no new entries from 15:00 ---------------------------------------------------------------
+FLAT = (94, 95, 93, 94)  # between the 75 and 105 trigger lines: no signal
+
+
+def _late_day(signal_at: int) -> list[tuple[float, float, float, float]]:
+    """OPEN, flat candles, a DOWN trigger at day minute `signal_at` (09:17 = 2), then a drop to target."""
+    return [*OPEN, *[FLAT] * (signal_at - 2), (80, 80, 73, 74), (74, 74, 39, 45)]
+
+
+def test_e12_skips_a_signal_at_15_00() -> None:
+    res = run_day(_day(_late_day(345)))  # 09:15 + 345 min = 15:00
+    assert res is not None and res.trades == []
+    (s,) = res.skipped
+    assert (s.rule, s.side, s.level, s.time.strftime("%H:%M")) == ("E12", Side.DOWN, 90, "15:00")
+    assert s.reason == "Signal at or after the 15:00 entry cutoff"
+
+
+def test_e12_a_trade_entered_before_15_00_keeps_running() -> None:
+    res = run_day(_day(_late_day(344)))  # entry at 14:59, target touched at 15:00
+    assert res is not None
+    (t,) = res.trades
+    assert t.entry_time.strftime("%H:%M") == "14:59" and t.outcome is Outcome.TARGET
+    assert t.exit_time.strftime("%H:%M") == "15:00"

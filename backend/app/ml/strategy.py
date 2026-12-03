@@ -35,6 +35,8 @@ E10 (optional, off by default, any rule set) Next-candle confirmation: a grid en
 E11 (optional, off by default, any rule set) Re-arm after target: once a grid trade (E1) reaches its
     target, signals on the same level in the same direction are skipped until a later candle touches
     that level again (DOWN: high >= level, UP: low <= level).
+E12 Entry cutoff: no new entries (E1, R4, E10) from the 15:00 candle on. Candles after it are still
+    shown, and a trade already open still runs to X1/X2/X6 or X3.
 R1-R5 (v3) Resistance/support: repeated rejections past the same ±15 line; see `app.ml.zones`.
     R4 bets the other way at a zone's 3rd occurrence.
 X1  Right: a candle's low (DOWN) / high (UP) touches the target (next level 50 pts away; for R4 bets,
@@ -70,6 +72,7 @@ FVG_LOOKBACK = 2  # E5: the gap may be left by the entry candle or up to this ma
 MAX_ENTRY_DISTANCE = 100.0  # E8: the largest window bound the API and UIs accept
 MAX_TRADES_PER_DAY = 20  # E9: the largest daily limit the API and UIs accept
 CONFIRM_MODES = ("off", "same", "follow")  # E10
+ENTRY_CUTOFF = 15 * 60  # E12: no new entries from this time of day (minutes, IST): 15:00
 
 
 class Color(StrEnum):
@@ -359,6 +362,7 @@ def run_day(
         else ()
     )
     watch_until = times[0] + pd.Timedelta(minutes=watch)  # E4: entries from this candle on
+    cutoff = times[0].normalize() + pd.Timedelta(minutes=ENTRY_CUTOFF)  # E12: no entries from this candle on
     watching = f"during the opening watch (first {watch:g} min)"
     retouch: tuple[float, float] | None = None  # E6: (below, above) targets to touch after a failure
     day_open = float(o[0])  # E7
@@ -435,6 +439,36 @@ def run_day(
                 third = t
 
         if exited:  # no new entries on the candle that closed a trade
+            continue
+
+        if times[i] >= cutoff:  # E12: observe only
+            late = f"at or after the {ENTRY_CUTOFF // 60:02d}:{ENTRY_CUTOFF % 60:02d} entry cutoff"
+            if pending is not None:
+                skipped.append(
+                    Skip(
+                        pending[0],
+                        pending[1],
+                        times[pending[2]],
+                        float(c[pending[2]]),
+                        "E12",
+                        f"Confirmation {late}",
+                    )
+                )
+                pending = None
+            if third is not None:
+                z = third.zone
+                skipped.append(
+                    Skip(
+                        Side.DOWN if z.res else Side.UP,
+                        z.edge,
+                        times[i],
+                        float(c[i]),
+                        "E12",
+                        f"3rd {'resistance' if z.res else 'support'} occurrence {late}",
+                    )
+                )
+            if sig is not None:
+                skipped.append(Skip(sig[0], sig[1], times[i], float(c[i]), "E12", f"Signal {late}"))
             continue
 
         if pending is not None:  # E10: this candle's color decides the direction

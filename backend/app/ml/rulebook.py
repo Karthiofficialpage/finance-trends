@@ -207,6 +207,14 @@ RULEBOOK: tuple[Category, ...] = (
                 "2015-2026: about 2% fewer trades, results almost unchanged.",
                 optional=True,
             ),
+            Rule(
+                "E12",
+                "Entry cutoff at 15:00",
+                "No new entries from the 15:00 candle on. Later signals, 3rd-occurrence bets and next-candle "
+                "confirmations are skipped. Candles until 15:29 are still shown, and a trade that is already open "
+                "keeps running until it is right, wrong or closed at the end of the day (X3).",
+                "2026-12-03",
+            ),
         ),
     ),
     Category(
