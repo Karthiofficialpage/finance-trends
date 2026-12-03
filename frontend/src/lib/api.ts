@@ -15,6 +15,11 @@ import type {
   MonthSummary,
   RuleBook,
   SyncResult,
+  PerformanceView,
+  WorkingDay,
+  WorkingParams,
+  WorkingPerformance,
+  WorkingRules,
 } from "./types";
 
 /** Cache tag on everything derived from the bars; the Data page expires it after adding data. */
@@ -164,4 +169,40 @@ export async function refreshData(range: { start?: string; end?: string } = {}):
 /** Merge an uploaded CSV into the source CSV. */
 export async function uploadData(body: Blob): Promise<SyncResult> {
   return request<SyncResult>("POST", "/data/upload", { body, headers: { "Content-Type": "text/csv" } }, 300_000);
+}
+
+export const workingQuery = (p: WorkingParams) =>
+  `grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}`;
+
+/** Working Strategy: the rules in plain words, with the chosen numbers filled in. */
+export async function getWorkingRules(p: WorkingParams): Promise<WorkingRules> {
+  "use cache";
+  cacheLife("minutes");
+  return get<WorkingRules>(`/working/rules?${workingQuery(p)}`);
+}
+
+/** Working Strategy: one session with its setup, levels and ranges. Expired with the bars by the Data page. */
+export async function getWorkingDay(day: string, p: WorkingParams): Promise<WorkingDay> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(BARS_TAG);
+  return get<WorkingDay>(`/working/days/${day}?${workingQuery(p)}`);
+}
+
+/** Working Strategy: the settings replayed over a month, 12 months or every year (a few seconds the first time). */
+export async function getWorkingPerformance(
+  day: string,
+  view: PerformanceView,
+  p: WorkingParams,
+  cost: number,
+): Promise<WorkingPerformance> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(BARS_TAG);
+  return request<WorkingPerformance>(
+    "GET",
+    `/working/performance?day=${day}&view=${view}&cost=${cost}&${workingQuery(p)}`,
+    {},
+    60_000,
+  );
 }

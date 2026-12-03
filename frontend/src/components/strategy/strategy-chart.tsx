@@ -10,13 +10,16 @@ import {
   type ISeriesApi,
   type Time,
 } from "lightweight-charts";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { price } from "@/lib/format";
 import type { OpenTrade } from "@/lib/replay";
 import { fairValueGaps } from "@/lib/trend-core/fvg";
 import type { DayDetail, ScalpTrade, Skip, Zone } from "@/lib/types";
 
+import { CandleCard } from "@/components/candle-state";
+
+import { replayCandleModel } from "./candle-model";
 import { type Layers, type Palette, StrategyOverlay } from "./overlay";
 
 let probe: CanvasRenderingContext2D | null = null;
@@ -33,7 +36,7 @@ function toRgba(color: string): string {
   return `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
 }
 
-function readPalette(): Palette {
+export function readPalette(): Palette {
   const s = getComputedStyle(document.documentElement);
   const v = (n: string) => toRgba(s.getPropertyValue(n).trim());
   return {
@@ -52,7 +55,7 @@ function readPalette(): Palette {
   };
 }
 
-function chartTheme(c: Palette) {
+export function chartTheme(c: Palette) {
   return {
     layout: {
       background: { type: ColorType.Solid, color: c.panel },
@@ -99,7 +102,9 @@ export function StrategyChart({
   focus,
 }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const ohlc = useRef<HTMLDivElement>(null);
+  const indexRef = useRef(new Map<number, number>());
+  const [hover, setHover] = useState<{ index: number; left: boolean } | null>(null);
+  const model = useMemo(() => replayCandleModel(detail), [detail]);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const overlay = useRef<StrategyOverlay | null>(null);
@@ -154,17 +159,12 @@ export function StrategyChart({
     s.attachPrimitive(ov);
 
     ch.subscribeCrosshairMove((param) => {
-      const el = ohlc.current;
-      if (!el) return;
-      const bar = (param.time !== undefined ? param.seriesData.get(s) : undefined) as
-        | { open: number; high: number; low: number; close: number }
-        | undefined;
-      if (!bar || bar.open === undefined) {
-        el.textContent = "";
-        return;
-      }
-      const t = new Date((param.time as number) * 1000).toISOString().slice(11, 16);
-      el.textContent = `${t}  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
+      const t = param.time as number | undefined;
+      const i = t !== undefined ? indexRef.current.get(t) : undefined;
+      if (i === undefined || !param.point) return setHover(null);
+      // the card sits in the top corner away from the cursor, so it never covers the candle
+      const left = param.point.x > (box.current?.clientWidth ?? 0) / 2;
+      setHover((h) => (h && h.index === i && h.left === left ? h : { index: i, left }));
     });
 
     ch.subscribeClick((param) => {
@@ -210,6 +210,7 @@ export function StrategyChart({
     if (!s || !ch || !ov) return;
     tradesRef.current = detail.trades;
     anchorRef.current = detail.anchor;
+    indexRef.current = new Map(detail.bars.map((b, i) => [b.time, i]));
     // Replay adds one candle at a time, and the live page redraws the forming candle every few
     // seconds: update the last candle and append the new ones (the chart scrolls like a live feed)
     // instead of reloading the day, which would reset the zoom. Anything else is a full reload.
@@ -277,11 +278,7 @@ export function StrategyChart({
 
   return (
     <div className="relative">
-      <div
-        ref={ohlc}
-        aria-hidden
-        className="pointer-events-none absolute top-2 left-3 z-10 font-mono text-[11px] text-muted-foreground tabular-nums"
-      />
+      {hover && <CandleCard model={model} index={hover.index} left={hover.left} />}
       <div ref={box} className="h-[min(70vh,640px)] min-h-[380px] w-full" role="img" aria-label="NIFTY 1-minute candles with strategy levels and trades" />
     </div>
   );

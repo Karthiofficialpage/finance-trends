@@ -1,0 +1,44 @@
+import type { WorkingConfirm, WorkingParams, WorkingSide } from "./types";
+
+/** The Working Strategy's defaults, used when the URL leaves a number out. */
+export const WORKING_DEFAULTS: WorkingParams = {
+  grid: 50,
+  band: 15,
+  watch: 30,
+  cutoff: true,
+  side: "both",
+  near: 0,
+  confirm: "off",
+  max_loss: 0,
+  min_reward: 0,
+};
+
+const SIDES: WorkingSide[] = ["both", "up", "down"];
+const CONFIRMS: WorkingConfirm[] = ["off", "same", "follow"];
+
+/** Read the Working Strategy's numbers from URL search params; anything missing or unreadable is the default. */
+export function parseWorkingParams(get: (k: string) => string | null | undefined): WorkingParams {
+  const num = (k: keyof WorkingParams) => {
+    const v = get(k);
+    const n = v == null || v === "" ? NaN : Number(v);
+    return Number.isFinite(n) ? n : (WORKING_DEFAULTS[k] as number);
+  };
+  const side = get("side");
+  const cutoff = get("cutoff");
+  return {
+    grid: num("grid"),
+    band: num("band"),
+    watch: Math.round(num("watch")),
+    cutoff: cutoff == null ? WORKING_DEFAULTS.cutoff : cutoff !== "false",
+    side: SIDES.includes(side as WorkingSide) ? (side as WorkingSide) : WORKING_DEFAULTS.side,
+    near: num("near"),
+    confirm: CONFIRMS.includes(get("confirm") as WorkingConfirm)
+      ? (get("confirm") as WorkingConfirm)
+      : WORKING_DEFAULTS.confirm,
+    max_loss: num("max_loss"),
+    min_reward: num("min_reward"),
+  };
+}
+
+export const workingSearch = (day: string, p: WorkingParams) =>
+  `day=${day}&grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}`;
