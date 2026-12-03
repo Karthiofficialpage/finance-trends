@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { adoptAction, adoptScalpAction, clearAdoptedAction } from "@/app/lab/actions";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import type { StrategyOpts } from "@/lib/strategy-url";
+import { optsLabel, SCALP_NAMES, type StrategyOpts } from "@/lib/strategy-url";
 
 /** Make a strategy the one the replay page opens with. */
 export function AdoptButton({
@@ -96,6 +96,52 @@ export function ResetAdoptedButton() {
       }
     >
       {pending ? <Spinner /> : <RotateCcwIcon />} Back to defaults
+    </Button>
+  );
+}
+
+/**
+ * Adopt what the controls show right now (grid options and/or scalp), so the replay page, the live
+ * page and a later visit open with it. Only the parts that differ from the adopted ones are adopted.
+ */
+export function AdoptCurrentButton({
+  ruleset,
+  opts,
+  grid,
+  scalp,
+}: {
+  ruleset: string;
+  opts: StrategyOpts;
+  /** the grid options differ from the adopted strategy */
+  grid: boolean;
+  /** the scalp differs from the adopted scalp */
+  scalp: boolean;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  if (!grid && !scalp) {
+    return (
+      <Button size="sm" variant="secondary" disabled>
+        <CheckIcon /> Adopted
+      </Button>
+    );
+  }
+  const label = optsLabel(opts);
+  const name = `Custom: ${ruleset}${label ? ` + ${label}` : ""}`;
+  return (
+    <Button
+      size="sm"
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          if (grid) await adoptAction(name, ruleset, opts);
+          if (scalp) await adoptScalpAction(opts.scalp, SCALP_NAMES[opts.scalp]);
+          toast.success("Adopted these settings. Live and the replay now open with them.");
+          router.refresh();
+        })
+      }
+    >
+      {pending ? <Spinner /> : <PinIcon />} Adopt these settings
     </Button>
   );
 }

@@ -9,7 +9,7 @@ import { type Alert, type AlertFilter, collectAlerts } from "./trend-core/alerts
 import { parseConfirm } from "./strategy-url";
 import { levelsFor, RULESETS, runDay } from "./trend-core/strategy";
 import type { Bar as CoreBar, OpenTrade as CoreOpen } from "./trend-core/types";
-import type { Bar, DayDetail, ScalpDay, ScalpTrade, Skip, Trade, Zone } from "./types";
+import type { Bar, DayDetail, LiveData, ScalpDay, ScalpTrade, Skip, Trade, Zone } from "./types";
 
 const IST = 19_800;
 
@@ -40,12 +40,15 @@ export const canReplay = (ruleset: string) => ruleset in RULESETS;
 const toCore = (b: Bar): CoreBar => ({ ...b, time: b.time - IST });
 const web = (t: number) => t + IST;
 
-/** The day after `count` closed candles (2 = right after 09:16). */
-export function replayFrame(full: DayDetail, count: number, filter: AlertFilter): ReplayFrame {
+/**
+ * The day after `count` closed candles (2 = right after 09:16). `final` says whether the session is
+ * over (trades still open are closed at the last candle); by default it is when every candle is in.
+ */
+export function replayFrame(full: DayDetail, count: number, filter: AlertFilter, final?: boolean): ReplayFrame {
   const rs = RULESETS[full.ruleset];
   const n = Math.max(0, Math.min(count, full.bars.length));
   const bars = full.bars.slice(0, n);
-  const done = n === full.bars.length;
+  const done = final ?? n === full.bars.length;
   const core = bars.map(toCore);
   const r = rs && n >= 2 ? runDay(core, rs, done, full.tolerance, full.rules.target_tolerance, full.rules.opening_watch, full.rules.fair_value_gap, full.rules.fail_wait, {
           trend: full.rules.trend,
@@ -150,6 +153,24 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter)
     clock,
     done,
   };
+}
+
+/**
+ * The live session: the strategy on every closed candle, with the session still running while the
+ * market is open, and the candle still forming drawn last (the strategy never sees it).
+ */
+export function liveFrame(data: LiveData, filter: AlertFilter): ReplayFrame | null {
+  const full = data.detail;
+  if (!full) return null;
+  const running = data.market === "open";
+  // the API closes a scalp at the last candle only because the bars end there: while trading it is still open
+  const scalp =
+    running && full.scalp
+      ? { ...full.scalp, trades: full.scalp.trades.map((t) => (t.outcome === "eod" ? { ...t, exit_time: Number.MAX_SAFE_INTEGER } : t)) }
+      : full.scalp;
+  const f = replayFrame({ ...full, scalp }, full.bars.length, filter, !running);
+  if (data.forming && data.forming.time > (f.clock ?? 0)) f.detail = { ...f.detail, bars: [...f.detail.bars, data.forming] };
+  return f;
 }
 
 /**

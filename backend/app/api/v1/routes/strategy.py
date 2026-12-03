@@ -2,6 +2,7 @@ import re
 from datetime import date
 from typing import Annotated, Literal
 
+import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.config import get_settings
@@ -17,10 +18,21 @@ from app.ml.strategy import (
     TARGET_TOLERANCE,
     EntryFilters,
 )
-from app.schemas.strategy import DayDetail, DaysIndex, LabEvalOut, LabOut, MonthSummary, RuleBookOut
+from app.schemas.strategy import (
+    Bar,
+    DayDetail,
+    DaysIndex,
+    LabEvalOut,
+    LabOut,
+    LiveOut,
+    MonthSummary,
+    RuleBookOut,
+)
 from app.services.bar_store import BarStore
 from app.services.lab import SCALP_IDS, Lab, LabConfig
+from app.services.live import LiveFeed
 from app.services.strategy_view import (
+    _epoch,
     day_detail,
     engine_version,
     lab_evaluate,
@@ -176,6 +188,59 @@ def get_month(
     if not MONTH_RE.match(month):
         raise HTTPException(status_code=422, detail="Month must look like 2026-11")
     return month_summary(store, month, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters)
+
+
+def get_live(request: Request) -> LiveFeed:
+    feed: LiveFeed | None = getattr(request.app.state, "live", None)
+    if feed is None:
+        feed = request.app.state.live = LiveFeed()
+    return feed
+
+
+@router.get("/live", response_model=LiveOut)
+def get_live_day(
+    feed: Annotated[LiveFeed, Depends(get_live)],
+    ruleset: RuleSetId,
+    tolerance: Tolerance = True,
+    near_miss: NearMiss = TARGET_TOLERANCE,
+    watch: Watch = OPENING_WATCH,
+    fvg: Fvg = False,
+    fail_wait: FailWait = False,
+    filters: Filters = EntryFilters(),  # noqa: B008
+    scalp: Scalp = ScalpConfig(),  # noqa: B008
+) -> LiveOut:
+    """Today's session from Yahoo (refetched every few seconds), with the strategy on its closed minutes."""
+    try:
+        live = feed.get()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Yahoo Finance didn't answer: {e}") from e
+    forming = None
+    if live.forming is not None and live.forming_time is not None:
+        f = live.forming
+        forming = Bar(
+            time=_epoch(pd.Timestamp(live.forming_time)),
+            open=float(f["open"]),
+            high=float(f["high"]),
+            low=float(f["low"]),
+            close=float(f["close"]),
+        )
+    detail = None
+    session = None
+    if not live.closed.empty:
+        store = BarStore(live.closed)
+        session = store.days[-1]
+        detail = day_detail(
+            store, session, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters, scalp
+        )
+    elif forming is not None:
+        session = live.forming_time.date() if live.forming_time else None
+    return LiveOut(
+        market=live.market,
+        fetched_at=_epoch(pd.Timestamp(live.fetched_at)),
+        session_date=session,
+        detail=detail,
+        forming=forming,
+    )
 
 
 def get_lab(store: Store) -> Lab:

@@ -4,13 +4,14 @@ import { cacheLife, cacheTag } from "next/cache";
 
 import { env } from "./env";
 import { createLogger, isNextControlFlow } from "./logger";
-import type { StrategyOpts } from "./strategy-url";
+import { type StrategyOpts, x5Query } from "./strategy-url";
 import type {
   DataStatus,
   DayDetail,
   DaysIndex,
   LabEvaluation,
   LabResults,
+  LiveData,
   MonthSummary,
   RuleBook,
   SyncResult,
@@ -86,18 +87,6 @@ export async function getDays(): Promise<DaysIndex> {
  * Past sessions never change for a given engine version, so results are cached for long.
  * `engine` (from the rule book) is part of the cache key: changing the strategy code invalidates them.
  */
-/**
- * X5, E4-E11 query params. The X5 distance is left out when X5 is off so every "off" request shares
- * one cache entry; unset E8 bounds are left out.
- */
-const x5Query = (n: StrategyOpts) =>
-  `${n.on ? `tolerance=true&near_miss=${n.pts}` : "tolerance=false"}&watch=${n.watch}&fvg=${n.fvg}&fail_wait=${n.fw}` +
-  `&trend=${n.trend}&max_trades=${n.maxn}` +
-  (n.conf !== "off" ? `&confirm=${n.conf}` : "") +
-  (n.rearm ? "&rearm=true" : "") +
-  (n.emin !== null ? `&entry_min=${n.emin}` : "") +
-  (n.emax !== null ? `&entry_max=${n.emax}` : "");
-
 /** Replaying a new option set over the whole history takes several seconds; the presets warm up at startup. */
 const LAB_TIMEOUT = 180_000;
 
@@ -143,6 +132,11 @@ export async function getMonth(month: string, ruleset: string, opts: StrategyOpt
   return get<MonthSummary>(
     `/strategy/months/${month}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(opts)}&v=${engine}`,
   );
+}
+
+/** Today's session from Yahoo with the strategy applied. Never cached: it changes every few seconds. */
+export async function getLive(query: string): Promise<LiveData> {
+  return request<LiveData>("GET", `/strategy/live?${query}`, { cache: "no-store" }, 30_000);
 }
 
 /** Cached briefly: it carries the engine version that keys every other cached result. */

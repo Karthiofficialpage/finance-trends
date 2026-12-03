@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { canReplay } from "@/lib/replay";
 import type { DayDetail, Outcome, ScalpOutcome, Side } from "@/lib/types";
 
+import { type Live, LiveBar } from "./live";
 import type { Layers } from "./overlay";
 import { AlertStack, ReplayBar, ReplayStatus, useReplay } from "./replay";
 import { type Focus, StrategyChart } from "./strategy-chart";
@@ -64,10 +65,12 @@ function SideCell({ side }: { side: Side }) {
   );
 }
 
-export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
+/** `live`: the live page's session; it replaces the replay controls. */
+export function DayWorkbench({ detail: full, live }: { detail: DayDetail; live?: Live }) {
   const replay = useReplay(full);
-  // in replay everything below shows only what was known after the current candle
-  const detail = replay.frame?.detail ?? full;
+  // replay or live: everything below shows only what was known after the latest candle
+  const view = live ?? replay;
+  const detail = view.frame?.detail ?? full;
   const skipRules = useMemo(() => Object.keys(detail.summary.skipped_by_rule).sort(), [detail]);
   const defaultFilter = skipRules[0] ?? "all";
 
@@ -92,10 +95,10 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
   const layerList = detail.zones.length > 0 ? LAYERS : LAYERS.filter((l) => l.key !== "sr");
   const [focus, setFocus] = useState<Focus>(null);
   const [skipFilter, setSkipFilter] = useState(defaultFilter);
-  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${detail.rules.fail_wait}/${replay.on}`);
+  const [dayKey, setDayKey] = useState(`${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${detail.rules.fail_wait}/${view.on}`);
 
   // reset per-day state when the day or rule set changes (state adjusted during render, no effect)
-  const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${detail.rules.fail_wait}/${replay.on}`;
+  const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${detail.rules.fail_wait}/${view.on}`;
   if (key !== dayKey) {
     setDayKey(key);
     setSelected(null);
@@ -187,7 +190,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
               <ScanIcon />
               Fit day
             </Button>
-            {!replay.on && (
+            {!view.on && (
               <Button
                 size="sm"
                 onClick={replay.start}
@@ -200,12 +203,12 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
             )}
           </CardAction>
         </CardHeader>
-        {replay.on && <ReplayBar r={replay} />}
+        {live ? <LiveBar l={live} /> : replay.on && <ReplayBar r={replay} />}
         <div className="relative">
-          <AlertStack r={replay} />
+          <AlertStack r={view} />
           <StrategyChart
-            open={replay.frame?.open ?? null}
-            scalpOpen={replay.frame?.scalpOpen ?? null}
+            open={view.frame?.open ?? null}
+            scalpOpen={view.frame?.scalpOpen ?? null}
             selectedScalp={selectedScalp}
             detail={detail}
             skips={visibleSkips}
@@ -218,8 +221,8 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
           />
         </div>
         <CardFooter className="min-h-12 border-t !py-3 text-sm" aria-live="polite">
-          {replay.on && !sel && !skip && !scalpSel ? (
-            <ReplayStatus r={replay} />
+          {view.on && !sel && !skip && !scalpSel ? (
+            <ReplayStatus r={view} idle={live ? "Alerts appear here as each candle closes." : undefined} />
           ) : scalpSel && selectedScalp !== null ? (
             <p className="tabular-nums">
               <span className="font-semibold text-scalp">S{selectedScalp + 1}</span>{" "}
@@ -393,7 +396,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
                   <EmptyHeader>
                     <EmptyTitle>No scalps this day</EmptyTitle>
                     <EmptyDescription>
-                      {replay.on && replay.frame?.scalpOpen
+                      {view.on && view.frame?.scalpOpen
                         ? "A scalp is running; it appears here when it exits."
                         : "No close outside the opening range after the wait, or the grid trade was open at the time."}
                     </EmptyDescription>
