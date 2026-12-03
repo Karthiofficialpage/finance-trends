@@ -24,6 +24,7 @@ import numpy.typing as npt
 import pandas as pd
 
 from app.core.logging import get_logger
+from app.ml.scalp import Guard, ScalpConfig, ScalpOutcome, run_scalp_day
 from app.ml.strategy import (
     NO_FILTERS,
     OPENING_WATCH,
@@ -139,6 +140,63 @@ PRESET_IDS = {p.id: p for p in PRESETS}
 
 
 @dataclass(frozen=True, slots=True)
+class LabScalpConfig:
+    """A scalp (`app.ml.scalp`) run next to the grid preset `grid`, which its guard (SC5) watches."""
+
+    scalp: ScalpConfig = field(default_factory=ScalpConfig)
+    grid: str = "one-a-day"
+
+    @property
+    def key(self) -> str:
+        return f"{self.scalp.key}|grid={PRESET_IDS[self.grid].config.key}"
+
+
+@dataclass(frozen=True, slots=True)
+class ScalpPreset:
+    id: str
+    name: str
+    summary: str
+    tag: str
+    config: LabScalpConfig
+
+
+SCALPS: tuple[ScalpPreset, ...] = (
+    ScalpPreset(
+        "late-orb",
+        "Late range breakout, ±15",
+        "Opening range 09:15-09:29; after 10:15 the first close above its high buys, below its low sells. "
+        "+15 take-profit, -15 stop. No scalp while the grid trade is open.",
+        "recommended",
+        LabScalpConfig(),
+    ),
+    ScalpPreset(
+        "late-orb-20-10",
+        "Late range breakout, +20 / -10",
+        "The same entry with a wider target and a tighter stop: fewer wins, bigger ones.",
+        "alternative",
+        LabScalpConfig(ScalpConfig(take_profit=20.0, stop=10.0)),
+    ),
+    ScalpPreset(
+        "late-orb-no-guard",
+        "Late range breakout, no guard",
+        "±15 without the guard: scalps even while a grid trade is open, in either direction.",
+        "alternative",
+        LabScalpConfig(ScalpConfig(guard=Guard.NONE)),
+    ),
+    ScalpPreset(
+        "early-orb",
+        "Range breakout from 09:30",
+        "±15 on the first break of the range, without waiting for 10:15. Early breaks are mostly false.",
+        "caution",
+        LabScalpConfig(ScalpConfig(start=15)),
+    ),
+)
+SCALP_IDS = {p.id: p for p in SCALPS}
+SCALP_OUTCOME = {ScalpOutcome.TARGET: 0, ScalpOutcome.STOP: 1, ScalpOutcome.EOD: 2}
+COMBINED = ("one-a-day", "late-orb")  # the grid preset and the scalp shown together
+
+
+@dataclass(frozen=True, slots=True)
 class Metrics:
     sessions: int
     trades: int
@@ -193,6 +251,43 @@ def replay(store: BarStore, config: LabConfig) -> Trades:
             pts = _realistic_points(t.side, t.entry_price, t.target, t.points, t.outcome, c.near_miss)
             rows.append((di, t.entry_time.hour * 60 + t.entry_time.minute, pts, OUTCOME_CODE[t.outcome]))
     return np.array(rows, dtype=float).reshape(-1, 4)
+
+
+def replay_scalp(store: BarStore, config: LabScalpConfig) -> Trades:
+    """Every scalp of `config` over all sessions, in the same (n, 4) layout as `replay`."""
+    g = PRESET_IDS[config.grid].config.normalized()
+    guarded = config.scalp.guard is not Guard.NONE
+    rows: list[tuple[float, float, float, float]] = []
+    for di, d in enumerate(store.days):
+        bars = store.bars(d)
+        grid_trades = []
+        if guarded:
+            f = g.filters
+            res = run_day(
+                bars,
+                RULESETS[g.ruleset],
+                g.tolerance,
+                g.near_miss,
+                g.watch,
+                g.fvg,
+                g.fail_wait,
+                f.trend,
+                f.entry_min,
+                f.entry_max,
+                f.max_trades,
+            )
+            grid_trades = res.trades if res is not None else []
+        for t in run_scalp_day(bars, config.scalp, grid_trades):
+            rows.append(
+                (di, t.entry_time.hour * 60 + t.entry_time.minute, t.points, SCALP_OUTCOME[t.outcome])
+            )
+    return np.array(rows, dtype=float).reshape(-1, 4)
+
+
+def combine(*trades: Trades) -> Trades:
+    """Trades of strategies run side by side, in time order."""
+    t = np.concatenate(trades) if trades else np.empty((0, 4))
+    return t[np.lexsort((t[:, 1], t[:, 0]))]
 
 
 def score(store: BarStore, trades: Trades, cost: float, since: date | None = None) -> Metrics:
@@ -268,7 +363,7 @@ class Lab:
         h = hashlib.sha256(f"{self._data_sig}|{key}".encode()).hexdigest()[:20]
         return self.cache_dir / "lab" / f"{h}.npy"
 
-    def _compute(self, config: LabConfig) -> Trades:
+    def _compute(self, config: "LabConfig | LabScalpConfig") -> Trades:
         path = self._path(config.key)
         if path is not None and path.exists():
             try:
@@ -276,14 +371,16 @@ class Lab:
                 return loaded
             except (OSError, ValueError):
                 logger.warning("Ignoring unreadable lab cache %s", path)
-        trades = replay(self.store, config)
+        trades = (
+            replay(self.store, config) if isinstance(config, LabConfig) else replay_scalp(self.store, config)
+        )
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
             np.save(path, trades)
         logger.info("Lab replayed %s: %s trades", config.key, len(trades), extra={"lab_key": config.key})
         return trades
 
-    def submit(self, config: LabConfig) -> Future[Trades]:
+    def submit(self, config: "LabConfig | LabScalpConfig") -> Future[Trades]:
         key = config.key
         with self._lock:
             job = self._jobs.get(key)
@@ -291,18 +388,26 @@ class Lab:
                 job = self._jobs[key] = self._pool.submit(self._compute, config)
             return job
 
-    def trades(self, config: LabConfig) -> Trades:
+    def trades(self, config: "LabConfig | LabScalpConfig") -> Trades:
         return self.submit(config).result()
 
     def warm(self) -> None:
         """Queue every preset, so the lab page is ready when it is opened."""
         for p in PRESETS:
             self.submit(p.config)
+        for sp in SCALPS:
+            self.submit(sp.config)
 
-    def evaluate(self, config: LabConfig, cost: float, since: date | None = None) -> Metrics:
+    def evaluate(
+        self, config: "LabConfig | LabScalpConfig", cost: float, since: date | None = None
+    ) -> Metrics:
         return score(self.store, self.trades(config), cost, since)
 
 
 def config_dict(config: LabConfig) -> dict[str, object]:
     c = config.normalized()
     return {k: v for k, v in asdict(c).items() if k != "filters"} | asdict(c.filters)
+
+
+def scalp_config_dict(config: LabScalpConfig) -> dict[str, object]:
+    return asdict(config.scalp) | {"guard": config.scalp.guard.value, "grid": config.grid}

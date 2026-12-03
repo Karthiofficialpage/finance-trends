@@ -18,7 +18,7 @@ import { getLab, getRuleBook } from "@/lib/api";
 import { dayLabel, signed, tone } from "@/lib/format";
 import { labOpts, optsLabel, strategyHref } from "@/lib/strategy-url";
 import { cn } from "@/lib/utils";
-import type { LabPreset, LabResults, LabTag } from "@/lib/types";
+import type { LabCombined, LabPreset, LabResults, LabScalp, LabTag } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Strategy lab · Trend" };
 
@@ -142,6 +142,8 @@ async function Lab({ searchParams }: Pick<PageProps<"/lab">, "searchParams">) {
 
       <Compare presets={presets} adoptedName={adopted?.name ?? null} />
 
+      <ScalpSection scalps={lab.scalps} combined={lab.combined} presets={presets} />
+
       <LabBuilder
         rulesets={book.rulesets}
         initialRuleset={adopted?.ruleset ?? best.config.ruleset}
@@ -250,6 +252,115 @@ function Compare({ presets, adoptedName }: { presets: LabPreset[]; adoptedName: 
             })}
           </TableBody>
         </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+const GUARD: Record<LabScalp["config"]["guard"], string> = {
+  flat: "No scalp while a grid trade is open.",
+  same: "While a grid trade is open, only scalps in its direction.",
+  none: "None: the scalp ignores the grid.",
+};
+
+const hhmm = (minutes: number) => `${String(9 + Math.floor((15 + minutes) / 60)).padStart(2, "0")}:${String((15 + minutes) % 60).padStart(2, "0")}`;
+
+function ScalpSection({ scalps, combined, presets }: { scalps: LabScalp[]; combined: LabCombined; presets: LabPreset[] }) {
+  const main = scalps.find((s) => s.id === combined.scalp) ?? scalps[0];
+  const grid = presets.find((p) => p.id === combined.grid);
+  const c = main.config;
+  const rules = [
+    ["SC1", "Opening range", `The high and low of the first ${c.range_minutes} candles (09:15 to ${hhmm(c.range_minutes - 1)}).`],
+    [
+      "SC2",
+      "Late breakout",
+      `From ${hhmm(c.start)}, the first candle that closes above the range high buys, the first that closes below the range low sells. Each side trades at most once a day; a break before ${hhmm(c.start)} uses that side up.`,
+    ],
+    ["SC3", "Bracket", `Entry at the breakout close. Exit at +${c.take_profit} (take-profit) or −${c.stop} (stop). A candle touching both counts as a stop.`],
+    ["SC4", "End of day", `A scalp still open at the last candle closes there. No entries from ${c.cutoff}.`],
+    ["SC5", "Guard", `${GUARD[c.guard]} This keeps the two strategies from betting against each other.`],
+  ] as const;
+  return (
+    <section id="scalp" className="flex scroll-mt-20 flex-col gap-4" aria-labelledby="scalp-title">
+      <div className="flex flex-col gap-1">
+        <h2 id="scalp-title" className="text-xl font-semibold tracking-tight">
+          Scalp: a separate strategy
+        </h2>
+        <p className="max-w-[75ch] text-sm text-muted-foreground">
+          A late opening-range breakout with a fixed ±15 bracket. It uses none of the grid (no starting line, no 50-point
+          levels) and keeps its own book of trades, one scalp at a time, next to the grid. It isn&apos;t shown on the
+          replay page yet.
+        </p>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Scalp rules</CardTitle>
+            <CardDescription>As in the recommended scalp below.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {rules.map(([id, title, detail]) => (
+              <div key={id} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-3">
+                <Badge variant="secondary" className="h-fit w-fit font-mono">
+                  {id}
+                </Badge>
+                <div className="flex flex-col gap-0.5">
+                  <h3 className="text-sm font-medium">{title}</h3>
+                  <p className="text-sm text-muted-foreground">{detail}</p>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="border-up/40">
+          <CardHeader>
+            <CardTitle className="text-base">Grid and scalp together</CardTitle>
+            <CardDescription>
+              {grid ? grid.name : combined.grid} plus {main.name}, traded side by side as one account.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <MetricGrid m={combined.metrics} />
+            <EquitySpark equity={combined.metrics.equity} />
+            {grid && (
+              <p className="text-xs text-muted-foreground">
+                Grid alone: {signed(grid.metrics.per_trade)} pts a trade, {Math.round(grid.metrics.net_points).toLocaleString("en-IN")} net,
+                worst drop {Math.round(grid.metrics.max_drawdown).toLocaleString("en-IN")} pts.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {scalps.map((s) => (
+          <ScalpCard key={s.id} scalp={s} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ScalpCard({ scalp: s }: { scalp: LabScalp }) {
+  const tag = TAG[s.tag];
+  const c = s.config;
+  return (
+    <Card className={cn(s.tag === "recommended" && "border-up/40")}>
+      <CardHeader>
+        <Badge variant="outline" className={cn("w-fit", tag.className)}>
+          {s.tag === "caution" ? "Loses money" : tag.label}
+        </Badge>
+        <CardTitle className="text-base">{s.name}</CardTitle>
+        <CardDescription>{s.summary}</CardDescription>
+        <p className="font-mono text-xs text-muted-foreground">
+          +{c.take_profit}/−{c.stop} · from {hhmm(c.start)} · guard {c.guard}
+        </p>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <MetricGrid m={s.metrics} />
+        <EquitySpark equity={s.metrics.equity} />
       </CardContent>
     </Card>
   );

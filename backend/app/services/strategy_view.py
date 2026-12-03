@@ -10,6 +10,7 @@ from math import ceil, floor
 import pandas as pd
 
 from app.ml import rulebook as rulebook_module
+from app.ml import scalp as scalp_module
 from app.ml import strategy as strategy_module
 from app.ml.rulebook import RULEBOOK
 from app.ml.strategy import (
@@ -30,15 +31,18 @@ from app.schemas.strategy import (
     DayDetail,
     DaySummary,
     EquityPoint,
+    LabCombinedOut,
     LabConfigOut,
     LabEvalOut,
     LabMetricsOut,
     LabOut,
     LabPresetOut,
+    LabScalpOut,
     MonthSummary,
     RuleBookOut,
     RuleOut,
     RuleSetOut,
+    ScalpConfigOut,
     SkipOut,
     StrategyRules,
     TradeOut,
@@ -47,7 +51,20 @@ from app.schemas.strategy import (
     ZoneOut,
 )
 from app.services.bar_store import BarStore
-from app.services.lab import PRESETS, Lab, LabConfig, Metrics, config_dict
+from app.services.lab import (
+    COMBINED,
+    PRESET_IDS,
+    PRESETS,
+    SCALP_IDS,
+    SCALPS,
+    Lab,
+    LabConfig,
+    Metrics,
+    combine,
+    config_dict,
+    scalp_config_dict,
+    score,
+)
 
 
 def _epoch(t: pd.Timestamp) -> int:
@@ -240,7 +257,11 @@ def month_summary(
 @cache
 def engine_version() -> str:
     """Short hash of the strategy + rule book source, so clients can cache results per version."""
-    src = inspect.getsource(strategy_module) + inspect.getsource(rulebook_module)
+    src = (
+        inspect.getsource(strategy_module)
+        + inspect.getsource(rulebook_module)
+        + inspect.getsource(scalp_module)
+    )
     return hashlib.sha256(src.encode()).hexdigest()[:12]
 
 
@@ -293,6 +314,10 @@ def _metrics_out(m: Metrics) -> LabMetricsOut:
 def lab_presets(lab: Lab, cost: float, since: date | None) -> LabOut:
     for p in PRESETS:  # queue them all first, so the slow ones replay back to back
         lab.submit(p.config)
+    for sp in SCALPS:
+        lab.submit(sp.config)
+    grid_id, scalp_id = COMBINED
+    both = combine(lab.trades(PRESET_IDS[grid_id].config), lab.trades(SCALP_IDS[scalp_id].config))
     days = lab.store.days
     return LabOut(
         engine=engine_version(),
@@ -311,6 +336,20 @@ def lab_presets(lab: Lab, cost: float, since: date | None) -> LabOut:
             )
             for p in PRESETS
         ],
+        scalps=[
+            LabScalpOut(
+                id=sp.id,
+                name=sp.name,
+                summary=sp.summary,
+                tag=sp.tag,
+                config=ScalpConfigOut.model_validate(scalp_config_dict(sp.config)),
+                metrics=_metrics_out(lab.evaluate(sp.config, cost, since)),
+            )
+            for sp in SCALPS
+        ],
+        combined=LabCombinedOut(
+            grid=grid_id, scalp=scalp_id, metrics=_metrics_out(score(lab.store, both, cost, since))
+        ),
     )
 
 
