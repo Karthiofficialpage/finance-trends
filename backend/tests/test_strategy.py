@@ -486,3 +486,39 @@ def test_e10_doji_skips_the_signal() -> None:
 def test_e10_rejects_unknown_mode() -> None:
     with pytest.raises(ValueError, match="confirm"):
         run_day(_day(E10_HEAD), confirm="maybe")
+
+
+# --- X6: quick exit when the next candle closes against the trade ------------------------------
+# E10_HEAD enters DOWN at 74 on level 90 (target 40); the next candle closes 78, above the entry close
+QUICK = [*E10_HEAD, (74, 80, 72, 78), (78, 79, 60, 62)]
+
+
+def test_x6_closes_when_the_next_candle_closes_against_the_trade() -> None:
+    off = run_day(_day(QUICK))
+    assert off is not None and [t.outcome for t in off.trades] == [Outcome.EOD]
+    res = run_day(_day(QUICK), quick_exit=True)
+    assert res is not None
+    t = res.trades[0]  # (09:19 crosses 75 again, a fresh entry)
+    assert (t.outcome, t.exit_rule, t.exit_price, t.points) == (Outcome.FAILED, "X6", 78.0, -4.0)
+    assert t.exit_time == pd.Timestamp("2026-11-02 09:18")
+
+
+def test_x6_leaves_a_trade_whose_next_candle_closes_its_way_or_flat() -> None:
+    for nxt in [(74, 76, 70, 72), (74, 76, 70, 74)]:
+        res = run_day(_day([*E10_HEAD, nxt, (72, 80, 71, 79)]), quick_exit=True)
+        assert res is not None and [t.exit_rule for t in res.trades] == [""]
+        assert res.trades[0].outcome is Outcome.EOD  # a later candle closing higher does not count
+
+
+def test_x6_target_touch_on_the_next_candle_still_wins() -> None:
+    res = run_day(_day([*E10_HEAD, (74, 80, 40, 78)]), quick_exit=True)
+    assert res is not None and [t.outcome for t in res.trades] == [Outcome.TARGET]
+
+
+def test_x6_up_trade_closes_on_a_lower_next_close() -> None:
+    # mirror: anchor 90, a green candle closes 106 past 90+15 -> UP on level 90; the next closes 103
+    rows = [(100, 101, 90, 92), (92, 95, 91, 94), (94, 107, 94, 106), (106, 108, 102, 103)]
+    res = run_day(_day(rows), quick_exit=True)
+    assert res is not None
+    (t,) = res.trades
+    assert (t.side, t.outcome, t.exit_rule, t.exit_price) == (Side.UP, Outcome.FAILED, "X6", 103.0)

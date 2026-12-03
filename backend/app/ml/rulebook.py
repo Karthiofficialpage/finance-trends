@@ -288,6 +288,17 @@ RULEBOOK: tuple[Category, ...] = (
                 "next to the rule-set picker in the replay page or in the extension popup.",
                 optional=True,
             ),
+            Rule(
+                "X6",
+                "Quick exit",
+                "If the candle right after the entry candle closes against the trade (for a sell, a close above "
+                "the entry candle's close; for a buy, a close below it), the trade is closed at that close and "
+                "counts as Wrong. A target touch on that same candle still counts as Right.",
+                "2026-12-03",
+                note="Optional and off by default. Works with every rule set and every entry (E1, E10, R4). "
+                "Switch it on next to the rule-set picker in the replay page, on the live page or in the lab.",
+                optional=True,
+            ),
         ),
     ),
 )

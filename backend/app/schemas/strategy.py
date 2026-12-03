@@ -27,6 +27,7 @@ class TradeOut(BaseModel):
     points: float
     minutes: int
     rule: str  # E1 grid entry, R4 third-occurrence bet
+    exit_rule: str = ""  # "X6" when the quick exit closed it
 
 
 class SkipOut(BaseModel):
@@ -82,6 +83,7 @@ class StrategyRules(BaseModel):
     max_trades: int = 0  # E9: entries a day, 0 = no limit
     confirm: str = "off"  # E10: next-candle confirmation, "off", "same" or "follow"
     rearm: bool = False  # E11: re-arm a level only after price touches it again
+    quick_exit: bool = False  # X6: close if the candle after the entry closes against the trade
 
 
 class RuleSetOut(BaseModel):
@@ -169,6 +171,7 @@ class MonthSummary(BaseModel):
     max_trades: int = 0  # E9
     confirm: str = "off"  # E10
     rearm: bool = False  # E11
+    quick_exit: bool = False  # X6
     month: str
     days: list[DaySummary]
     trades: int
@@ -216,6 +219,7 @@ class LabConfigOut(BaseModel):
     max_trades: int
     confirm: str = "off"
     rearm: bool = False
+    quick_exit: bool = False
 
 
 class EquityPoint(BaseModel):

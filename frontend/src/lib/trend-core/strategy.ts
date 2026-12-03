@@ -41,6 +41,7 @@ export type EntryFilters = {
   maxTrades: number; // E9: entries a day, 0 = no limit
   confirm?: ConfirmMode; // E10 (missing = off)
   rearm?: boolean; // E11: after a target, wait for price to touch the level again (missing = off)
+  quickExit?: boolean; // X6: close if the candle after the entry closes against the trade (missing = off)
 };
 export const NO_FILTERS: EntryFilters = {
   trend: false,
@@ -49,6 +50,7 @@ export const NO_FILTERS: EntryFilters = {
   maxTrades: 0,
   confirm: "off",
   rearm: false,
+  quickExit: false,
 };
 
 /** E5: the direction of the fair value gap the 3 candles j-2..j leave, if any. */
@@ -205,10 +207,11 @@ export function runDay(
   let entered = 0; // E9: entries so far today
   const confirm = filters.confirm ?? "off"; // E10
   const rearm = filters.rearm ?? false; // E11
+  const quickExit = filters.quickExit ?? false; // X6
   const spent = new Map<string, [Side, number, number]>(); // E11: won E1 trades' (side, level) -> exit candle
   let pending: [Side, number, number] | null = null; // E10: (side, level, trigger candle) to decide
 
-  const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"]) => {
+  const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"], exitRule?: "X6") => {
     trades.push({
       side: t.side,
       level: t.level,
@@ -219,6 +222,7 @@ export function runDay(
       exitPrice: px,
       outcome,
       rule: t.rule,
+      ...(exitRule ? { exitRule } : {}),
     });
   };
   const skip = (side: Side, level: number, i: number, rule: string, reason: string) =>
@@ -236,6 +240,8 @@ export function runDay(
       const hit = down ? lo[i] <= cur.target + tol : h[i] >= cur.target - tol;
       const reached = down ? Math.max(lo[i], cur.target) : Math.min(h[i], cur.target);
       const failed = cur.side === "down" ? c[i] > cur.level : c[i] < cur.level;
+      const entryClose = c[cur.entryI];
+      const quick = quickExit && i === cur.entryI + 1 && (down ? c[i] > entryClose : c[i] < entryClose);
       if (hit) {
         closeTrade(cur, i, reached, "target"); // X1/X5 (and X4: target wins a same-candle tie)
         if (rearm && cur.rule === "E1") spent.set(`${cur.side}|${cur.level}`, [cur.side, cur.level, i]); // E11
@@ -248,6 +254,10 @@ export function runDay(
           const mid = cur.rule === "E1" ? cur.level : c[cur.entryI];
           retouch = [mid - GRID, mid + GRID];
         }
+        cur = null;
+        exited = true;
+      } else if (quick) {
+        closeTrade(cur, i, c[i], "failed", "X6"); // X6: the next candle closed against the trade
         cur = null;
         exited = true;
       }

@@ -133,7 +133,14 @@ function bindToggles() {
   };
   renderE11();
   rearm.addEventListener("change", () => void save({ rearm: rearm.checked }).then(() => (renderE11(), refreshStatus())));
-  for (const id of ["x5", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11"]) {
+  const quickExit = $<HTMLInputElement>("#quick-exit");
+  const renderX6 = () => {
+    quickExit.checked = settings.quickExit;
+    $("#x6-state").textContent = settings.quickExit ? "On" : "Off";
+  };
+  renderX6();
+  quickExit.addEventListener("change", () => void save({ quickExit: quickExit.checked }).then(() => (renderX6(), refreshStatus())));
+  for (const id of ["x5", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "x6"]) {
     const infoToggle = $<HTMLButtonElement>(`#${id}-info-toggle`);
     infoToggle.addEventListener("click", () => {
       const open = infoToggle.getAttribute("aria-expanded") !== "true";

@@ -75,6 +75,7 @@ def result_json(r: DayResult | None) -> dict[str, Any] | None:
                 "exitPrice": t.exit_price,
                 "outcome": t.outcome.value,
                 "rule": t.rule,
+                **({"exitRule": t.exit_rule} if t.exit_rule else {}),
             }
             for t in r.trades
         ],
@@ -116,7 +117,8 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
         # "v1/trend" = E7 trend with the day, "v1/window" = E8 entry window 17-25, "v1/max2" = E9 daily
         # limit of 2, "v1/same" / "v1/follow" = E10 next-candle confirmation, "v1/follow30max2" = E10
         # follow with E4 30 min, E6 and E9 2, "v1/rearm" = E11, "v1/rearmfollow" = E11 + E10 follow + E4 30,
-        # "v1/windowsame" = E8 17-25 + E10 same
+        # "v1/windowsame" = E8 17-25 + E10 same, "v1/quick" = X6 quick exit, "v1/quickfollow" = X6 +
+        # E10 follow + E6
         # (the others run without them)
         "results": {
             f"{rs}{suffix}": result_json(run_day(bars, RULESETS[rs], tol, near, watch, fvg, fw, *filters))
@@ -137,6 +139,8 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
                 ("/rearm", True, 2.0, 0, False, False, (False, None, None, 0, "off", True)),
                 ("/rearmfollow", True, 2.0, 30, False, False, (False, None, None, 0, "follow", True)),
                 ("/windowsame", True, 2.0, 0, False, False, (False, 17.0, 25.0, 0, "same", False)),
+                ("/quick", True, 2.0, 0, False, False, (False, None, None, 0, "off", False, True)),
+                ("/quickfollow", True, 2.0, 0, False, True, (False, None, None, 0, "follow", False, True)),
             )
         },
     }

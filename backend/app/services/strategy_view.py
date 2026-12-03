@@ -102,6 +102,7 @@ def _result(
         f.max_trades,
         f.confirm,
         f.rearm,
+        f.quick_exit,
     )
 
 
@@ -201,6 +202,7 @@ def day_detail(
             points=t.points,
             minutes=int((t.exit_time - t.entry_time).total_seconds() // 60),
             rule=t.rule,
+            exit_rule=t.exit_rule,
         )
         for t in (res.trades if res else [])
     ]
@@ -253,6 +255,7 @@ def day_detail(
             max_trades=filters.max_trades,
             confirm=filters.confirm,
             rearm=filters.rearm,
+            quick_exit=filters.quick_exit,
         ),
         levels=levels,
         bars=[
@@ -297,6 +300,7 @@ def month_summary(
         max_trades=filters.max_trades,
         confirm=filters.confirm,
         rearm=filters.rearm,
+        quick_exit=filters.quick_exit,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),

@@ -120,10 +120,14 @@ def get_filters(
         bool,
         Query(description="Rule E11: after a target, wait for price to touch the level again"),
     ] = False,
+    quick_exit: Annotated[
+        bool,
+        Query(description="Rule X6: close the trade if the candle after the entry closes against it"),
+    ] = False,
 ) -> EntryFilters:
     if entry_min is not None and entry_max is not None and entry_min > entry_max:
         raise HTTPException(status_code=422, detail="entry_min must not be above entry_max")
-    return EntryFilters(trend, entry_min, entry_max, max_trades, confirm, rearm)
+    return EntryFilters(trend, entry_min, entry_max, max_trades, confirm, rearm, quick_exit)
 
 
 Filters = Annotated[EntryFilters, Depends(get_filters)]

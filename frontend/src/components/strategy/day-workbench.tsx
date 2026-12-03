@@ -261,7 +261,9 @@ export function DayWorkbench({ detail: full, live }: { detail: DayDetail; live?:
               {sel.outcome === "target"
                 ? "reached it"
                 : sel.outcome === "failed"
-                  ? `closed back across ${price(sel.level)}`
+                  ? sel.exit_rule === "X6"
+                    ? "X6 quick exit: the next candle closed against it"
+                    : `closed back across ${price(sel.level)}`
                   : "still open at close"}{" "}
               at {hhmm(sel.exit_time)} after {sel.minutes} min ·{" "}
               <span className={cn("font-semibold", tone(sel.points))}>{signed(sel.points)} pts</span>

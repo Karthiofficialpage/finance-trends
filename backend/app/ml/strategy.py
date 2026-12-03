@@ -44,6 +44,9 @@ X3  End of day: still open at the last candle, closed there.
 X4  If one candle both touches the target and closes back across, it counts as Right.
 X5  (optional, on by default, any rule set) A low/high within `near_miss` pts (2 by default) of the
     target counts as a touch; the exit is then at that low/high.
+X6  (optional, off by default, any rule set) Quick exit: if the candle right after the entry candle closes
+    against the trade (DOWN: above the entry close, UP: below it), the trade is closed at that close as
+    Wrong. A target touch on that candle still wins (X1/X4).
 """
 
 from dataclasses import dataclass, field
@@ -130,6 +133,7 @@ class EntryFilters:
     max_trades: int = 0  # E9
     confirm: str = "off"  # E10: "off", "same" or "follow"
     rearm: bool = False  # E11
+    quick_exit: bool = False  # X6
 
     @property
     def active(self) -> bool:
@@ -140,6 +144,7 @@ class EntryFilters:
             or self.max_trades > 0
             or self.confirm != "off"
             or self.rearm
+            or self.quick_exit
         )
 
 
@@ -157,6 +162,7 @@ class Trade:
     exit_price: float
     outcome: Outcome
     rule: str = "E1"  # E1 grid entry, R4 third-occurrence bet, E10 bet the next candle's way
+    exit_rule: str = ""  # "X6" when the quick exit closed it, else "" (the outcome tells X1-X3)
 
     @property
     def points(self) -> float:
@@ -314,6 +320,7 @@ def run_day(
     max_trades: int = 0,
     confirm: str = "off",
     rearm: bool = False,
+    quick_exit: bool = False,
 ) -> DayResult | None:
     """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted).
 
@@ -325,7 +332,8 @@ def run_day(
     day's open), `entry_min`/`entry_max` set the E8 entry window in points past the level (None = no bound)
     and `max_trades` the E9 daily limit (0 = no limit); all off by default. `confirm` is the E10 mode:
     "off", "same" (enter on the next candle only if its color agrees) or "follow" (enter on the next
-    candle in its color's direction, see `_flip` when that is against the signal). `rearm` switches E11.
+    candle in its color's direction, see `_flip` when that is against the signal). `rearm` switches E11
+    and `quick_exit` the X6 next-candle exit.
     """
     if confirm not in CONFIRM_MODES:
         raise ValueError(f"confirm must be one of {CONFIRM_MODES}")
@@ -359,7 +367,7 @@ def run_day(
     spent: dict[tuple[Side, float], int] = {}  # E11: (side, level) of a won E1 trade -> exit candle
     pending: tuple[Side, float, int] | None = None  # E10: (side, level, trigger candle) to decide
 
-    def close_trade(t: _Open, j: int, px: float, outcome: Outcome) -> None:
+    def close_trade(t: _Open, j: int, px: float, outcome: Outcome, exit_rule: str = "") -> None:
         trades.append(
             Trade(
                 t.side,
@@ -371,6 +379,7 @@ def run_day(
                 float(px),
                 outcome,
                 t.rule,
+                exit_rule,
             )
         )
 
@@ -387,6 +396,12 @@ def run_day(
             else:
                 hit, reached = h[i] >= cur.target - tol, min(h[i], cur.target)
             failed = c[i] > cur.level if cur.side is Side.DOWN else c[i] < cur.level
+            entry_close = c[cur.entry_i]
+            quick = (
+                quick_exit
+                and i == cur.entry_i + 1
+                and (c[i] > entry_close if cur.side is Side.DOWN else c[i] < entry_close)
+            )
             if hit:  # X1/X5 (and X4: target wins a same-candle tie)
                 close_trade(cur, i, reached, Outcome.TARGET)
                 if rearm and cur.rule == "E1":  # E11
@@ -397,6 +412,9 @@ def run_day(
                 if fail_wait:  # E6
                     mid = cur.level if cur.rule == "E1" else float(c[cur.entry_i])
                     retouch = (mid - GRID, mid + GRID)
+                cur, exited = None, True
+            elif quick:  # X6: the next candle closed against the trade
+                close_trade(cur, i, c[i], Outcome.FAILED, "X6")
                 cur, exited = None, True
 
         sig = _signal(anchor, o[i], c[i - 1], c[i])
@@ -653,6 +671,7 @@ def run(
     max_trades: int = 0,
     confirm: str = "off",
     rearm: bool = False,
+    quick_exit: bool = False,
 ) -> list[DayResult]:
     """Run every session in a multi-day 1-minute OHLC frame."""
     results = []
@@ -671,6 +690,7 @@ def run(
             max_trades,
             confirm,
             rearm,
+            quick_exit,
         )
         if res is not None:
             results.append(res)
