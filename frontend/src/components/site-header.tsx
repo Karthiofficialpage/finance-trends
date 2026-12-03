@@ -14,6 +14,9 @@ export function SiteHeader() {
         </Link>
         <nav className="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 text-sm [scrollbar-width:none]">
           <Button variant="ghost" size="sm" asChild>
+            <Link href="/live">Live</Link>
+          </Button>
+          <Button variant="ghost" size="sm" asChild>
             <Link href="/strategy">Strategy replay</Link>
           </Button>
           <Button variant="ghost" size="sm" asChild>

@@ -38,6 +38,14 @@ export const SCALP_IDS = ["late-orb", "late-orb-20-10", "late-orb-no-guard", "ea
 export type ScalpId = (typeof SCALP_IDS)[number];
 export const DEFAULT_SCALP: ScalpId = "late-orb";
 
+/** Short names of the scalp presets (the lab's names, backend `app.services.lab.SCALPS`). */
+export const SCALP_NAMES: Record<ScalpId, string> = {
+  "late-orb": "Late range breakout, ±15",
+  "late-orb-20-10": "Late range breakout, +20 / -10",
+  "late-orb-no-guard": "Late range breakout, no guard",
+  "early-orb": "Range breakout from 09:30",
+};
+
 /** A scalp id from a URL / cookie value; anything unknown is null. */
 export const parseScalp = (v: unknown): ScalpId | null =>
   SCALP_IDS.includes(v as ScalpId) ? (v as ScalpId) : null;
@@ -175,6 +183,11 @@ export function strategyHref(day: string | null, ruleset: string, opts: Strategy
   return `/strategy?${q}` as const;
 }
 
+/** Live page URL with the same options as the replay page (no day: it is always today). */
+export function liveHref(ruleset: string, opts: StrategyOpts = DEFAULT_OPTS) {
+  return `/live?${strategyHref(null, ruleset, opts).split("?")[1]}` as const;
+}
+
 /** Short label, e.g. "X5 ±3" (or "" when switched off). */
 export const nearMissLabel = (n: StrategyOpts) => (n.on ? `X5 ±${n.pts}` : "");
 
@@ -230,3 +243,19 @@ export const labOpts = (c: LabConfig): StrategyOpts => ({
   rearm: c.rearm ?? false,
   scalp: DEFAULT_SCALP,
 });
+
+/**
+ * X5, E4-E11 query params. The X5 distance is left out when X5 is off so every "off" request shares
+ * one cache entry; unset E8 bounds are left out.
+ */
+export const x5Query = (n: StrategyOpts) =>
+  `${n.on ? `tolerance=true&near_miss=${n.pts}` : "tolerance=false"}&watch=${n.watch}&fvg=${n.fvg}&fail_wait=${n.fw}` +
+  `&trend=${n.trend}&max_trades=${n.maxn}` +
+  (n.conf !== "off" ? `&confirm=${n.conf}` : "") +
+  (n.rearm ? "&rearm=true" : "") +
+  (n.emin !== null ? `&entry_min=${n.emin}` : "") +
+  (n.emax !== null ? `&entry_max=${n.emax}` : "");
+
+/** The query the live page polls with: the strategy's options, as GET /strategy/live takes them. */
+export const liveQuery = (ruleset: string, opts: StrategyOpts) =>
+  `ruleset=${encodeURIComponent(ruleset)}&${x5Query(opts)}&scalp=${opts.scalp}`;

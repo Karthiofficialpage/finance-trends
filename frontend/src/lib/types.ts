@@ -248,3 +248,15 @@ export type LabResults = {
 };
 
 export type LabEvaluation = { cost: number; since: string | null; config: LabConfig; metrics: LabMetrics };
+
+/** GET /strategy/live: the latest session so far, refetched from Yahoo every few seconds. */
+export type LiveData = {
+  market: "pre" | "open" | "closed";
+  /** IST wall clock as epoch seconds, like bar times */
+  fetched_at: number;
+  session_date: string | null;
+  /** the strategy on the closed minutes; null before the first candle closes */
+  detail: DayDetail | null;
+  /** the minute still forming, while the market is open */
+  forming: Bar | null;
+};

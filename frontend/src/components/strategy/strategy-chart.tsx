@@ -198,6 +198,7 @@ export function StrategyChart({
       themeObserver.disconnect();
       ch.remove();
       chart.current = null;
+      loaded.current = { key: "", count: 0, last: null }; // a new chart starts empty: load the whole day
     };
   }, []);
 
@@ -209,15 +210,20 @@ export function StrategyChart({
     if (!s || !ch || !ov) return;
     tradesRef.current = detail.trades;
     anchorRef.current = detail.anchor;
-    // Replay adds one candle at a time: append it (the chart scrolls like a live feed) instead of
-    // reloading the day, which would reset the zoom. Anything else is a full reload.
+    // Replay adds one candle at a time, and the live page redraws the forming candle every few
+    // seconds: update the last candle and append the new ones (the chart scrolls like a live feed)
+    // instead of reloading the day, which would reset the zoom. Anything else is a full reload.
     const key = `${detail.summary.date}/${detail.ruleset}/${detail.rules.target_tolerance}/${detail.rules.opening_watch}/${detail.rules.fair_value_gap}/${detail.rules.fail_wait}`;
     const prev = loaded.current;
     const bars = detail.bars;
     const appended =
-      prev.key === key && bars.length === prev.count + 1 && (prev.count === 0 || bars[prev.count - 1].time === prev.last);
-    if (appended) s.update({ ...bars[bars.length - 1], time: bars[bars.length - 1].time as Time });
-    else s.setData(bars.map((b) => ({ ...b, time: b.time as Time })));
+      prev.key === key &&
+      bars.length >= prev.count &&
+      bars.length <= prev.count + 5 &&
+      (prev.count === 0 || bars[prev.count - 1].time === prev.last);
+    if (appended) {
+      for (let i = Math.max(0, prev.count - 1); i < bars.length; i++) s.update({ ...bars[i], time: bars[i].time as Time });
+    } else s.setData(bars.map((b) => ({ ...b, time: b.time as Time })));
     const newDay = prev.key !== key || bars.length < 3 || (!appended && bars.length !== prev.count);
     loaded.current = { key, count: bars.length, last: bars.length ? bars[bars.length - 1].time : null };
 

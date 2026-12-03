@@ -13,6 +13,12 @@ launcher/             one-click production launcher (Start Trend.command / .bat)
 extension/            Chrome extension: the same strategy drawn on your live TradingView chart
 ```
 
+**Live:** `/live` shows today's NIFTY 1-minute chart from Yahoo Finance (^NSEI), refreshed every 5 seconds,
+with the strategy you adopted in the lab (grid + scalp) running on each candle as it closes. The minute still
+forming is drawn like on TradingView; trades, skips and zones update as candles close, and entries and exits raise
+the same BUY / SELL cards, chime and desktop notifications as the replay. Paper trading only: nothing is ordered.
+Yahoo's index feed can lag the exchange by a minute or so. API: `GET /api/v1/strategy/live` (same options as `days/{date}`).
+
 **Replay with alerts:** on `/strategy`, press **Replay with alerts** to play any day candle by candle
 (1× to 30×, step, scrub). The chart, trade list and skips show only what was known at that minute, and
 the same alerts as the extension fire as each candle closes: a **BUY / SELL** card for every entry

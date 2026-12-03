@@ -20,8 +20,12 @@ import {
   clampNearMiss,
   clampWatch,
   parseConfirm,
+  parseScalp,
   parseWindow,
+  SCALP_IDS,
+  SCALP_NAMES,
   type StrategyOpts,
+  liveHref,
   strategyHref,
   windowParam,
 } from "@/lib/strategy-url";
@@ -37,7 +41,10 @@ import {
 import type { Rule, RuleSet } from "@/lib/types";
 
 type Props = {
+  /** the replay day; ignored on the live page, which is always today */
   day: string;
+  /** the page the controls navigate on */
+  page?: "strategy" | "live";
   current: string;
   rulesets: RuleSet[];
   opts: StrategyOpts;
@@ -56,10 +63,11 @@ type Props = {
 const WINDOWS = ["", "15-20", "17-25", "17-30", "20-30"];
 const DAILY_LIMITS = [0, 1, 2, 3, 5];
 
-export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule }: Props) {
+export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const go = (rs: string, n: StrategyOpts) => start(() => router.push(strategyHref(day, rs, n)));
+  const go = (rs: string, n: StrategyOpts) =>
+    start(() => router.push(page === "live" ? liveHref(rs, n) : strategyHref(day, rs, n)));
 
   // the typed value; applied on Enter / blur so the page does not reload on every keystroke
   const [draft, setDraft] = useState(String(opts.pts));
@@ -280,6 +288,23 @@ export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5
           <span className="font-mono text-muted-foreground">E11</span> Re-arm after target
         </Label>
         <RuleInfo id="E11" rule={e11Rule} state={opts.rearm ? "On" : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="scalp" className="text-sm font-normal">
+          Scalp
+        </Label>
+        <NativeSelect
+          id="scalp"
+          size="sm"
+          value={opts.scalp}
+          onChange={(e) => go(current, { ...opts, scalp: parseScalp(e.target.value) ?? opts.scalp })}
+        >
+          {SCALP_IDS.map((id) => (
+            <NativeSelectOption key={id} value={id}>
+              {SCALP_NAMES[id]}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
       </div>
       {pending && <Spinner className="text-muted-foreground" />}
     </div>

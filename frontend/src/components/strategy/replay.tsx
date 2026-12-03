@@ -37,27 +37,81 @@ const MAX_CARDS = 4;
 
 export type AlertPrefs = { cards: boolean; sound: boolean; notify: boolean; start: boolean; zones: boolean; skips: boolean };
 
-type Card = { alert: Alert; at: number };
+export type Card = { alert: Alert; at: number };
 
-export type Replay = {
+export const DEFAULT_PREFS: AlertPrefs = { cards: true, sound: true, notify: false, start: false, zones: false, skips: false };
+
+/** What the alert cards and the status footer need: a replay or the live session. */
+export type AlertView = {
   on: boolean;
+  /** closed candles so far */
   count: number;
-  total: number;
-  playing: boolean;
-  speed: number;
   frame: ReplayFrame | null;
   cards: Card[];
   recent: Alert[];
   prefs: AlertPrefs;
+  setPrefs: (p: AlertPrefs) => void;
+  dismiss: (id: string | null) => void;
+};
+
+export type Replay = AlertView & {
+  total: number;
+  playing: boolean;
+  speed: number;
   start: () => void;
   stop: () => void;
   toggle: () => void;
   step: (by: number) => void;
   seek: (count: number) => void;
   setSpeed: (s: number) => void;
-  setPrefs: (p: AlertPrefs) => void;
-  dismiss: (id: string | null) => void;
 };
+
+/**
+ * Alert delivery shared by the replay and the live page: cards over the chart (newest first,
+ * non-sticky ones fade), the recent list, a chime and desktop notifications.
+ */
+export function useAlertDelivery(prefs: AlertPrefs) {
+  const [cards, setCards] = useState<Card[]>([]);
+  const [recent, setRecent] = useState<Alert[]>([]);
+
+  const deliver = useCallback(
+    (alerts: Alert[]) => {
+      if (alerts.length === 0) return;
+      // an alert raised again (after switching strategy) moves to the top instead of showing twice
+      setRecent((r) => [...alerts.slice().reverse(), ...r.filter((x) => !alerts.some((a) => a.id === x.id))].slice(0, 8));
+      if (prefs.cards) {
+        const now = Date.now();
+        setCards((cs) => {
+          let next = [...alerts.map((a) => ({ alert: a, at: now })).reverse(), ...cs.filter((c) => !alerts.some((a) => a.id === c.alert.id))];
+          while (next.length > MAX_CARDS) {
+            const i = next.map((c) => c.alert.sticky).lastIndexOf(false);
+            next = next.filter((_, j) => j !== (i >= 0 ? i : next.length - 1));
+          }
+          return next;
+        });
+      }
+      const loud = alerts.find((a) => a.kind === "entry") ?? alerts.find((a) => a.kind === "exit") ?? alerts[0];
+      if (prefs.sound) chime(loud.kind, loud.tone);
+      if (prefs.notify && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        for (const a of alerts) new Notification(a.title, { body: a.summary, tag: a.id });
+      }
+    },
+    [prefs],
+  );
+
+  // non-sticky cards fade after a while
+  useEffect(() => {
+    if (!cards.some((c) => !c.alert.sticky)) return;
+    const id = setInterval(() => {
+      const now = Date.now();
+      setCards((cs) => (cs.some((c) => !c.alert.sticky && now - c.at > AUTO_HIDE_MS) ? cs.filter((c) => c.alert.sticky || now - c.at <= AUTO_HIDE_MS) : cs));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [cards]);
+
+  const dismiss = useCallback((id: string | null) => setCards((cs) => (id === null ? [] : cs.filter((c) => c.alert.id !== id))), []);
+  return { cards, setCards, recent, setRecent, deliver, dismiss };
+}
 
 /**
  * Plays a day back candle by candle. Each step runs the same engine and alert tracker as the
@@ -71,9 +125,8 @@ export function useReplay(detail: DayDetail): Replay {
   const [count, setCount] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(2);
-  const [cards, setCards] = useState<Card[]>([]);
-  const [recent, setRecent] = useState<Alert[]>([]);
-  const [prefs, setPrefs] = useState<AlertPrefs>({ cards: true, sound: true, notify: false, start: false, zones: false, skips: false });
+  const [prefs, setPrefs] = useState<AlertPrefs>(DEFAULT_PREFS);
+  const { cards, setCards, recent, setRecent, deliver, dismiss } = useAlertDelivery(prefs);
   const tracker = useRef(new AlertTracker());
   const epoch = useRef(0); // bumped on every jump: a new tracker key = a silent baseline
 
@@ -95,30 +148,6 @@ export function useReplay(detail: DayDetail): Replay {
   const frame = useMemo(() => (on ? replayFrame(detail, count, filter) : null), [on, detail, count, filter]);
 
   const trackKey = () => `${dayKey}|${filter.start}|${filter.zones}|${filter.skips}|${epoch.current}`;
-
-  const deliver = useCallback(
-    (alerts: Alert[]) => {
-      if (alerts.length === 0) return;
-      setRecent((r) => [...alerts.slice().reverse(), ...r].slice(0, 8));
-      if (prefs.cards) {
-        const now = Date.now();
-        setCards((cs) => {
-          let next = [...alerts.map((a) => ({ alert: a, at: now })).reverse(), ...cs.filter((c) => !alerts.some((a) => a.id === c.alert.id))];
-          while (next.length > MAX_CARDS) {
-            const i = next.map((c) => c.alert.sticky).lastIndexOf(false);
-            next = next.filter((_, j) => j !== (i >= 0 ? i : next.length - 1));
-          }
-          return next;
-        });
-      }
-      const loud = alerts.find((a) => a.kind === "entry") ?? alerts.find((a) => a.kind === "exit") ?? alerts[0];
-      if (prefs.sound) chime(loud.kind, loud.tone);
-      if (prefs.notify && typeof Notification !== "undefined" && Notification.permission === "granted") {
-        for (const a of alerts) new Notification(a.title, { body: a.summary, tag: a.id });
-      }
-    },
-    [prefs],
-  );
 
   /** Move to `to` candles. `live` = one candle forward, which raises that candle's alerts. */
   const goTo = useCallback(
@@ -151,16 +180,6 @@ export function useReplay(detail: DayDetail): Replay {
     return () => clearInterval(id);
   }, [on, playing, speed, goTo]);
 
-  // non-sticky cards fade after a while
-  useEffect(() => {
-    if (!cards.some((c) => !c.alert.sticky)) return;
-    const id = setInterval(() => {
-      const now = Date.now();
-      setCards((cs) => (cs.some((c) => !c.alert.sticky && now - c.at > AUTO_HIDE_MS) ? cs.filter((c) => c.alert.sticky || now - c.at <= AUTO_HIDE_MS) : cs));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [cards]);
-
   const start = useCallback(() => {
     epoch.current++;
     tracker.current = new AlertTracker();
@@ -169,12 +188,12 @@ export function useReplay(detail: DayDetail): Replay {
     setCount(0);
     setOn(true);
     setPlaying(true);
-  }, []);
+  }, [setCards, setRecent]);
   const stop = useCallback(() => {
     setOn(false);
     setPlaying(false);
     setCards([]);
-  }, []);
+  }, [setCards]);
   const toggle = useCallback(() => {
     if (count >= total) {
       goTo(0, false);
@@ -196,8 +215,6 @@ export function useReplay(detail: DayDetail): Replay {
     },
     [count, goTo],
   );
-  const dismiss = useCallback((id: string | null) => setCards((cs) => (id === null ? [] : cs.filter((c) => c.alert.id !== id))), []);
-
   // keyboard: space play/pause, ←/→ step, Esc leave
   useEffect(() => {
     if (!on) return;
@@ -220,14 +237,6 @@ export function useReplay(detail: DayDetail): Replay {
 
 export function ReplayBar({ r }: { r: Replay }) {
   const clock = r.frame?.clock;
-  const setPref = (k: keyof AlertPrefs, v: boolean) => {
-    if (k === "notify" && v && typeof Notification !== "undefined" && Notification.permission !== "granted") {
-      void Notification.requestPermission().then((p) => r.setPrefs({ ...r.prefs, notify: p === "granted" }));
-      return;
-    }
-    r.setPrefs({ ...r.prefs, [k]: v });
-  };
-  const notifyBlocked = typeof Notification !== "undefined" && Notification.permission === "denied";
 
   return (
     <div className="flex flex-col gap-3 border-b bg-muted/30 px-4 py-3 sm:px-6">
@@ -284,32 +293,57 @@ export function ReplayBar({ r }: { r: Replay }) {
           <XIcon /> Exit replay
         </Button>
       </div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">Order alerts</span>
-        <Pref label="Cards" checked={r.prefs.cards} onChange={(v) => setPref("cards", v)} />
-        <Pref
-          label={r.prefs.sound ? "Sound" : "Sound off"}
-          icon={r.prefs.sound ? <Volume2Icon className="size-3.5" /> : <VolumeOffIcon className="size-3.5" />}
-          checked={r.prefs.sound}
-          onChange={(v) => setPref("sound", v)}
-        />
-        <Pref
-          label={notifyBlocked ? "Notifications blocked in browser settings" : "Desktop notifications"}
-          icon={r.prefs.notify ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
-          checked={r.prefs.notify}
-          disabled={notifyBlocked}
-          onChange={(v) => setPref("notify", v)}
-        />
-        <Separator orientation="vertical" className="hidden h-4 sm:block" />
-        <span className="font-medium text-foreground">Also alert</span>
-        <Pref label="Start line" checked={r.prefs.start} onChange={(v) => setPref("start", v)} />
-        <Pref label="S/R zones" checked={r.prefs.zones} onChange={(v) => setPref("zones", v)} />
-        <Pref label="Skipped signals" checked={r.prefs.skips} onChange={(v) => setPref("skips", v)} />
+      <AlertPrefsRow prefs={r.prefs} setPrefs={r.setPrefs}>
         <span className="ml-auto hidden items-center gap-1 md:flex">
           <Kbd>Space</Kbd> play/pause <Kbd>←</Kbd>
           <Kbd>→</Kbd> step <Kbd>Esc</Kbd> exit
         </span>
-      </div>
+      </AlertPrefsRow>
+    </div>
+  );
+}
+
+/** Which alerts fire and how: cards, sound, desktop notifications, and the optional kinds. */
+export function AlertPrefsRow({
+  prefs,
+  setPrefs,
+  children,
+}: {
+  prefs: AlertPrefs;
+  setPrefs: (p: AlertPrefs) => void;
+  children?: React.ReactNode;
+}) {
+  const setPref = (k: keyof AlertPrefs, v: boolean) => {
+    if (k === "notify" && v && typeof Notification !== "undefined" && Notification.permission !== "granted") {
+      void Notification.requestPermission().then((p) => setPrefs({ ...prefs, notify: p === "granted" }));
+      return;
+    }
+    setPrefs({ ...prefs, [k]: v });
+  };
+  const notifyBlocked = typeof Notification !== "undefined" && Notification.permission === "denied";
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+      <span className="font-medium text-foreground">Order alerts</span>
+      <Pref label="Cards" checked={prefs.cards} onChange={(v) => setPref("cards", v)} />
+      <Pref
+        label={prefs.sound ? "Sound" : "Sound off"}
+        icon={prefs.sound ? <Volume2Icon className="size-3.5" /> : <VolumeOffIcon className="size-3.5" />}
+        checked={prefs.sound}
+        onChange={(v) => setPref("sound", v)}
+      />
+      <Pref
+        label={notifyBlocked ? "Notifications blocked in browser settings" : "Desktop notifications"}
+        icon={prefs.notify ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
+        checked={prefs.notify}
+        disabled={notifyBlocked}
+        onChange={(v) => setPref("notify", v)}
+      />
+      <Separator orientation="vertical" className="hidden h-4 sm:block" />
+      <span className="font-medium text-foreground">Also alert</span>
+      <Pref label="Start line" checked={prefs.start} onChange={(v) => setPref("start", v)} />
+      <Pref label="S/R zones" checked={prefs.zones} onChange={(v) => setPref("zones", v)} />
+      <Pref label="Skipped signals" checked={prefs.skips} onChange={(v) => setPref("skips", v)} />
+      {children}
     </div>
   );
 }
@@ -337,7 +371,7 @@ function Pref({
 }
 
 /** Alert cards over the chart's top-right corner, newest first. */
-export function AlertStack({ r }: { r: Replay }) {
+export function AlertStack({ r }: { r: AlertView }) {
   if (!r.on || r.cards.length === 0) return null;
   return (
     <div className="pointer-events-none absolute top-3 right-3 z-20 flex max-h-[calc(100%-1.5rem)] w-[360px] max-w-[calc(100%-1.5rem)] flex-col gap-2 overflow-hidden" aria-live="polite">
@@ -355,7 +389,7 @@ export function AlertStack({ r }: { r: Replay }) {
 }
 
 /** Footer during replay: the open trade, the day so far, the latest alerts. */
-export function ReplayStatus({ r }: { r: Replay }) {
+export function ReplayStatus({ r, idle = "Press play: alerts appear as each candle closes." }: { r: AlertView; idle?: string }) {
   const f = r.frame;
   if (!f) return null;
   const s = f.detail.summary;
@@ -391,7 +425,7 @@ export function ReplayStatus({ r }: { r: Replay }) {
       <div>
         <div className="text-xs text-muted-foreground">Recent alerts</div>
         {r.recent.length === 0 ? (
-          <p className="text-muted-foreground">Press play: alerts appear as each candle closes.</p>
+          <p className="text-muted-foreground">{idle}</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
             {r.recent.slice(0, 3).map((a) => (

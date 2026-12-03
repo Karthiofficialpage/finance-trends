@@ -139,6 +139,16 @@ class DayDetail(BaseModel):
     next_date: date | None
 
 
+class LiveOut(BaseModel):
+    """The latest session so far: the strategy on its closed minutes, plus the minute still forming."""
+
+    market: str  # "pre" (before 09:15 IST), "open" or "closed"
+    fetched_at: int  # IST wall-clock as epoch seconds, like bar times
+    session_date: date | None
+    detail: DayDetail | None  # None when Yahoo has no bars for the session yet
+    forming: Bar | None  # the minute still forming, while the market is open
+
+
 class DaysIndex(BaseModel):
     first: date | None
     last: date | None
