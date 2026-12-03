@@ -94,6 +94,7 @@ def _result(
         f.entry_min,
         f.entry_max,
         f.max_trades,
+        f.confirm,
     )
 
 
@@ -202,6 +203,7 @@ def day_detail(
             entry_min=filters.entry_min,
             entry_max=filters.entry_max,
             max_trades=filters.max_trades,
+            confirm=filters.confirm,
         ),
         levels=levels,
         bars=[
@@ -243,6 +245,7 @@ def month_summary(
         entry_min=filters.entry_min,
         entry_max=filters.entry_max,
         max_trades=filters.max_trades,
+        confirm=filters.confirm,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),

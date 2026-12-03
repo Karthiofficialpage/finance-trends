@@ -1,6 +1,6 @@
 import re
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -96,10 +96,17 @@ def get_filters(
     max_trades: Annotated[
         int, Query(ge=0, le=MAX_TRADES_PER_DAY, description="Rule E9: entries a day (0 = no limit)")
     ] = 0,
+    confirm: Annotated[
+        Literal["off", "same", "follow"],
+        Query(
+            description="Rule E10: decide a grid entry on the next candle: 'same' enters only if its color "
+            "agrees, 'follow' enters in its color's direction"
+        ),
+    ] = "off",
 ) -> EntryFilters:
     if entry_min is not None and entry_max is not None and entry_min > entry_max:
         raise HTTPException(status_code=422, detail="entry_min must not be above entry_max")
-    return EntryFilters(trend, entry_min, entry_max, max_trades)
+    return EntryFilters(trend, entry_min, entry_max, max_trades, confirm)
 
 
 Filters = Annotated[EntryFilters, Depends(get_filters)]

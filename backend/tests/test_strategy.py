@@ -407,3 +407,50 @@ def test_e9_stops_entries_after_the_daily_limit() -> None:
     assert (s.rule, s.reason) == ("E9", "Signal, daily limit of 1 trade reached")
     two = run_day(_day(rows), max_trades=2)
     assert two is not None and len(two.trades) == 2
+
+
+# --- E10: next-candle confirmation ------------------------------------------------------------
+# anchor 90 (red->green); 09:17 red closes 74, past 90-15 -> DOWN signal on level 90 (candle high 80)
+E10_HEAD = [(100, 101, 90, 92), (92, 95, 91, 94), (80, 80, 73, 74)]
+
+
+def test_e10_same_enters_on_the_next_red_candle() -> None:
+    res = run_day(_day([*E10_HEAD, (74, 75, 70, 71), (71, 71, 39, 45)]), confirm="same")
+    assert res is not None
+    (t,) = res.trades
+    assert (t.rule, t.side, t.level, t.target, t.entry_price) == ("E1", Side.DOWN, 90, 40, 71)
+    assert t.entry_time == pd.Timestamp("2026-11-02 09:18") and t.outcome is Outcome.TARGET
+
+
+def test_e10_same_skips_when_the_next_candle_disagrees() -> None:
+    res = run_day(_day([*E10_HEAD, (74, 78, 73, 77), (77, 77, 39, 45)]), confirm="same")
+    assert res is not None and res.trades == []
+    (s,) = res.skipped
+    assert (s.rule, s.side, s.reason) == ("E10", Side.DOWN, "The next candle was green, no entry")
+
+
+def test_e10_follow_bets_back_to_the_broken_level() -> None:
+    res = run_day(_day([*E10_HEAD, (74, 78, 73, 77), (77, 88.5, 76, 85)]), confirm="follow")
+    assert res is not None
+    (t,) = res.trades
+    # UP from 77 back to level 90; wrong below the trigger candle's low 73. X5: 88.5 is within 2 pts
+    assert (t.rule, t.side, t.level, t.target, t.entry_price) == ("E10", Side.UP, 73, 90, 77)
+    assert (t.outcome, t.exit_price) == (Outcome.TARGET, 88.5)
+
+
+def test_e10_follow_flip_fails_below_the_trigger_low() -> None:
+    res = run_day(_day([*E10_HEAD, (74, 78, 73, 77), (77, 77, 70, 72)]), confirm="follow")
+    assert res is not None
+    (t,) = res.trades
+    assert (t.side, t.outcome, t.points) == (Side.UP, Outcome.FAILED, -5)
+
+
+def test_e10_doji_skips_the_signal() -> None:
+    res = run_day(_day([*E10_HEAD, (74, 75, 73, 74)]), confirm="follow")
+    assert res is not None and res.trades == []
+    assert [s.rule for s in res.skipped] == ["E10"]
+
+
+def test_e10_rejects_unknown_mode() -> None:
+    with pytest.raises(ValueError, match="confirm"):
+        run_day(_day(E10_HEAD), confirm="maybe")

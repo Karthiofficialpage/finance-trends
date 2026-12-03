@@ -51,8 +51,8 @@ export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
 }
 
 async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchParams">) {
-  const { day, rules, x5, near, watch, fvg, fw, trend, win, maxn } = await searchParams;
-  const params = { x5, near, watch, fvg, fw, trend, win, maxn };
+  const { day, rules, x5, near, watch, fvg, fw, trend, win, maxn, conf } = await searchParams;
+  const params = { x5, near, watch, fvg, fw, trend, win, maxn, conf };
   // a bare /strategy (or /strategy?day=...) opens with the strategy adopted in the Strategy lab, if any
   const adopted = hasOptsParams({ ...params, rules }) ? null : await getAdopted();
   const opts = adopted?.opts ?? parseOpts(params);
@@ -117,6 +117,7 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
           e7Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E7")}
           e8Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E8")}
           e9Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E9")}
+          e10Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E10")}
         />
         {adopted && (
           <p className="text-sm text-muted-foreground">
@@ -273,7 +274,7 @@ function Compare({
           {opts.on ? `on (±${opts.pts} pts)` : "off"} and E4 opening watch is{" "}
           {opts.watch > 0 ? `${opts.watch} min` : "off"}, E5 fair value gap is {opts.fvg ? "on" : "off"} and E6 wait after a
           failure is {opts.fw ? "on" : "off"} for all.
-          {(opts.trend || opts.emin !== null || opts.emax !== null || opts.maxn > 0) &&
+          {(opts.trend || opts.emin !== null || opts.emax !== null || opts.maxn > 0 || opts.conf !== "off") &&
             ` Entry filters for all: ${optsLabel({ ...opts, on: false, watch: 0, fvg: false, fw: false })}.`}
         </CardDescription>
         <CardAction>

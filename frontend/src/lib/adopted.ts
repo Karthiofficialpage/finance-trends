@@ -33,6 +33,7 @@ export function decodeAdopted(value: string | undefined): Adopted | null {
       trend: get("trend"),
       win: get("win"),
       maxn: get("maxn"),
+      conf: get("conf"),
     });
     return { name, ruleset, opts };
   } catch {

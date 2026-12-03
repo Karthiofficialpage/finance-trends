@@ -25,8 +25,14 @@ export type Trade = {
   exitTime: number;
   exitPrice: number;
   outcome: Outcome;
-  rule: "E1" | "R4";
+  rule: "E1" | "R4" | "E10";
 };
+
+/**
+ * E10 (live sessions only): a signal on the last closed candle that waits for the next candle's color.
+ * "same": enter if it agrees; "follow": enter its way (against the signal: back to `level`).
+ */
+export type PendingSignal = { side: Side; level: number; time: number; price: number; mode: "same" | "follow" };
 
 /** A trade still running at the last closed candle (live sessions only). */
 export type OpenTrade = Omit<Trade, "exitTime" | "exitPrice" | "outcome">;
@@ -59,6 +65,7 @@ export type DayResult = {
   anchorSource: string;
   trades: Trade[];
   open: OpenTrade | null;
+  pending: PendingSignal | null; // E10, live only
   skipped: Skip[];
   zones: ZoneResult[];
 };

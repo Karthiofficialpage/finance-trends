@@ -202,6 +202,12 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
                   {sel.side === "down" ? "above" : "below"} {price(sel.level)}), entered at{" "}
                   {hhmm(sel.entry_time)} @ {price(sel.entry_price)} · aiming for{" "}
                 </>
+              ) : sel.rule === "E10" ? (
+                <>
+                  next candle went {sel.side === "up" ? "green" : "red"} against the signal (wrong if a close goes{" "}
+                  {sel.side === "down" ? "above" : "below"} {price(sel.level)}), entered at {hhmm(sel.entry_time)} @{" "}
+                  {price(sel.entry_price)} · aiming back for{" "}
+                </>
               ) : (
                 <>
                   {sel.side === "up" ? "green" : "red"} candle closed {sel.trigger_distance.toFixed(2)} pts{" "}

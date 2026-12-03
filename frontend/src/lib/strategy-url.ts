@@ -1,4 +1,6 @@
 import {
+  CONFIRM_MODES,
+  type ConfirmMode,
   type EntryFilters,
   MAX_ENTRY_DISTANCE,
   MAX_OPENING_WATCH,
@@ -26,6 +28,7 @@ export type StrategyOpts = {
   emin: number | null;
   emax: number | null;
   maxn: number;
+  conf: ConfirmMode; // E10 next-candle confirmation
 };
 
 export const DEFAULT_OPTS: StrategyOpts = {
@@ -38,15 +41,28 @@ export const DEFAULT_OPTS: StrategyOpts = {
   emin: null,
   emax: null,
   maxn: 0,
+  conf: "off",
 };
 
-/** The E7-E9 part of the options, as the strategy engine takes them. */
+/** The E7-E10 part of the options, as the strategy engine takes them. */
 export const filtersOf = (o: StrategyOpts): EntryFilters => ({
   trend: o.trend,
   entryMin: o.emin,
   entryMax: o.emax,
   maxTrades: o.maxn,
+  confirm: o.conf,
 });
+
+/** E10 choices for the pickers: [mode, label]. */
+export const CONFIRM_CHOICES: readonly [ConfirmMode, string][] = [
+  ["off", "Off"],
+  ["same", "Same color only"],
+  ["follow", "Follow its color"],
+];
+
+/** E10 mode from a URL / API value; anything unknown is off. */
+export const parseConfirm = (v: unknown): ConfirmMode =>
+  CONFIRM_MODES.includes(v as ConfirmMode) ? (v as ConfirmMode) : "off";
 
 /** E8 bound: 0 to MAX_ENTRY_DISTANCE in 0.5-pt steps, or null (no bound) for blank / NaN. */
 export function clampEntry(pts: number | null): number | null {
@@ -95,9 +111,10 @@ export type OptsParams = {
   trend?: unknown;
   win?: unknown;
   maxn?: unknown;
+  conf?: unknown;
 };
 
-/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>` and `maxn=<n>`. */
+/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>` and `conf=same|follow`. */
 export function parseOpts(p: OptsParams): StrategyOpts {
   const [emin, emax] = parseWindow(p.win);
   return {
@@ -110,6 +127,7 @@ export function parseOpts(p: OptsParams): StrategyOpts {
     emin,
     emax,
     maxn: clampMaxTrades(num(p.maxn, 0)),
+    conf: parseConfirm(p.conf),
   };
 }
 
@@ -130,6 +148,7 @@ export function strategyHref(day: string | null, ruleset: string, opts: Strategy
   if (opts.trend) q.set("trend", "on");
   if (windowParam(opts)) q.set("win", windowParam(opts));
   if (opts.maxn > 0) q.set("maxn", String(opts.maxn));
+  if (opts.conf !== "off") q.set("conf", opts.conf);
   return `/strategy?${q}` as const;
 }
 
@@ -161,9 +180,12 @@ export const windowLabel = (n: StrategyOpts) =>
 /** Short label, e.g. "E9 1/day" (or "" when switched off). */
 export const maxTradesLabel = (n: StrategyOpts) => (n.maxn > 0 ? `E9 ${n.maxn}/day` : "");
 
+/** Short label, "E10 same" / "E10 follow" (or "" when switched off). */
+export const confirmLabel = (n: StrategyOpts) => (n.conf !== "off" ? `E10 ${n.conf}` : "");
+
 /** Every active option's short label, e.g. "X5 ±2 + E4 30 min + E7 trend". */
 export const optsLabel = (n: StrategyOpts) =>
-  [nearMissLabel(n), watchLabel(n), fvgLabel(n), failWaitLabel(n), trendLabel(n), windowLabel(n), maxTradesLabel(n)]
+  [nearMissLabel(n), watchLabel(n), fvgLabel(n), failWaitLabel(n), trendLabel(n), windowLabel(n), maxTradesLabel(n), confirmLabel(n)]
     .filter(Boolean)
     .join(" + ");
 
@@ -178,4 +200,5 @@ export const labOpts = (c: LabConfig): StrategyOpts => ({
   emin: c.entry_min,
   emax: c.entry_max,
   maxn: c.max_trades,
+  conf: parseConfirm(c.confirm),
 });

@@ -22,7 +22,7 @@ from app.services.bar_store import BarStore
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "extension" / "tests" / "fixtures"
 DATA = ROOT / "backend" / "data"
-NONE: tuple[bool, float | None, float | None, int] = (False, None, None, 0)  # E7-E9 off
+NONE: tuple[bool, float | None, float | None, int, str] = (False, None, None, 0, "off")  # E7-E10 off
 IST = 19800  # bar times are IST wall clock; the extension works in Unix seconds (UTC)
 
 
@@ -114,7 +114,8 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
         # "v1/watch30" = E4 opening watch of 30 min (the others run without it),
         # "v1/fvg" = E5 fair value gap entry filter on, "v1/failwait" = E6 wait after a failure on,
         # "v1/trend" = E7 trend with the day, "v1/window" = E8 entry window 17-25, "v1/max2" = E9 daily
-        # limit of 2 (the others run without them)
+        # limit of 2, "v1/same" / "v1/follow" = E10 next-candle confirmation, "v1/follow30max2" = E10
+        # follow with E4 30 min, E6 and E9 2 (the others run without them)
         "results": {
             f"{rs}{suffix}": result_json(run_day(bars, RULESETS[rs], tol, near, watch, fvg, fw, *filters))
             for rs in RULESETS
@@ -125,9 +126,12 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
                 ("/watch30", True, 2.0, 30, False, False, NONE),
                 ("/fvg", True, 2.0, 0, True, False, NONE),
                 ("/failwait", True, 2.0, 0, False, True, NONE),
-                ("/trend", True, 2.0, 0, False, False, (True, None, None, 0)),
-                ("/window", True, 2.0, 0, False, False, (False, 17.0, 25.0, 0)),
-                ("/max2", True, 2.0, 0, False, False, (False, None, None, 2)),
+                ("/trend", True, 2.0, 0, False, False, (True, None, None, 0, "off")),
+                ("/window", True, 2.0, 0, False, False, (False, 17.0, 25.0, 0, "off")),
+                ("/max2", True, 2.0, 0, False, False, (False, None, None, 2, "off")),
+                ("/same", True, 2.0, 0, False, False, (False, None, None, 0, "same")),
+                ("/follow", True, 2.0, 0, False, False, (False, None, None, 0, "follow")),
+                ("/follow30max2", True, 2.0, 30, False, True, (False, None, None, 2, "follow")),
             )
         },
     }

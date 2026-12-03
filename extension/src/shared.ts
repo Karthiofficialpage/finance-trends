@@ -1,5 +1,7 @@
 /** Settings and messages shared by the popup, the bridge (isolated world) and the page script. */
 import {
+  CONFIRM_MODES,
+  type ConfirmMode,
   DEFAULT_RULESET,
   MAX_OPENING_WATCH,
   MAX_TARGET_TOLERANCE,
@@ -34,6 +36,7 @@ export type Settings = {
   openingWatch: number; // E4: minutes after the open with no entries (0 = off, up to MAX_OPENING_WATCH)
   fairValueGap: boolean; // E5: grid entries need a fair value gap in their direction (any rule set, off by default)
   failWait: boolean; // E6: after a failed trade, wait for a target 50 pts away to be touched (any rule set, off by default)
+  confirm: ConfirmMode; // E10: decide a grid entry on the next candle ("same" / "follow"), off by default
   layers: Layers;
   panel: boolean;
   alerts: AlertSettings;
@@ -47,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   openingWatch: OPENING_WATCH,
   fairValueGap: false,
   failWait: false,
+  confirm: "off",
   layers: { levels: true, trades: true, skips: true, zones: true, fvg: false, labels: true },
   panel: true,
   alerts: { enabled: true, notify: true, sound: true, start: false, skips: false, zones: false },
@@ -66,12 +70,15 @@ export function clampWatch(v: unknown): number {
   return Math.min(MAX_OPENING_WATCH, Math.max(0, Math.round(n)));
 }
 
-/** Short rule-set suffix for X5, E4, E5 and E6, e.g. " + X5 ±2 + E4 30 min + E5 FVG + E6 wait" (each left out when switched off). */
-export const optsSuffix = (s: Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch"> & { fairValueGap?: boolean; failWait?: boolean }) =>
+/** Short rule-set suffix for X5, E4, E5, E6 and E10, e.g. " + X5 ±2 + E4 30 min + E10 follow" (each left out when switched off). */
+export const optsSuffix = (
+  s: Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch"> & { fairValueGap?: boolean; failWait?: boolean; confirm?: ConfirmMode },
+) =>
   (s.targetTolerance ? ` + X5 ±${s.nearMiss}` : "") +
   (s.openingWatch > 0 ? ` + E4 ${s.openingWatch} min` : "") +
   (s.fairValueGap ? " + E5 FVG" : "") +
-  (s.failWait ? " + E6 wait" : "");
+  (s.failWait ? " + E6 wait" : "") +
+  (s.confirm && s.confirm !== "off" ? ` + E10 ${s.confirm}` : "");
 
 export function normalizeSettings(raw: unknown): Settings {
   const s = (raw ?? {}) as Partial<Settings>;
@@ -86,6 +93,7 @@ export function normalizeSettings(raw: unknown): Settings {
     openingWatch: clampWatch(s.openingWatch),
     fairValueGap: typeof s.fairValueGap === "boolean" ? s.fairValueGap : DEFAULT_SETTINGS.fairValueGap,
     failWait: typeof s.failWait === "boolean" ? s.failWait : DEFAULT_SETTINGS.failWait,
+    confirm: CONFIRM_MODES.includes(s.confirm as ConfirmMode) ? (s.confirm as ConfirmMode) : DEFAULT_SETTINGS.confirm,
     layers,
     panel: typeof s.panel === "boolean" ? s.panel : DEFAULT_SETTINGS.panel,
     alerts,

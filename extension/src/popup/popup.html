@@ -42,6 +42,8 @@
       .x5 input[type="number"] { width: 56px; font: inherit; padding: 2px 4px; text-align: right; border-radius: 6px;
         border: 1px solid var(--edge); background: var(--card); color: var(--fg); }
       .x5 input[type="number"]:disabled { opacity: .5; }
+      .x5 select { font: inherit; padding: 2px 4px; border-radius: 6px; color: var(--fg); background: var(--card);
+        border: 1px solid var(--edge); }
       .info { margin-left: auto; width: 20px; height: 20px; padding: 0; border-radius: 50%; font: italic 600 12px Georgia, serif;
         color: var(--muted); line-height: 1; }
       .info[aria-expanded="true"] { border-color: var(--accent); color: var(--fg); }
@@ -144,6 +146,32 @@
         <h3>Where it is applied</h3>
         <ul>
           <li>Grid entries (E1) and R4 bets; skipped ones show as E6. Zones keep counting.</li>
+          <li>Every rule set (v1-v3). Off by default.</li>
+        </ul>
+      </div>
+      <div class="x5">
+        <label for="confirm">E10 next candle</label>
+        <select id="confirm" aria-label="E10 next-candle confirmation">
+          <option value="off">Off</option>
+          <option value="same">Same color only</option>
+          <option value="follow">Follow its color</option>
+        </select>
+        <button type="button" class="info" id="e10-info-toggle" aria-expanded="false" aria-controls="e10-info"
+          aria-label="About rule E10" title="About rule E10">i</button>
+      </div>
+      <div class="rulebook" id="e10-info" hidden>
+        <p><b>E10 · Next-candle confirmation</b> <span class="tag" id="e10-state"></span></p>
+        <h3>Rule</h3>
+        <p>A 15-pt close is not entered on its own candle: you get a "wait for the next candle" alert, and the next
+          candle decides, entering at its close. <b>Same color only</b>: enter only if it has the signal's color
+          (green for UP, red for DOWN). <b>Follow its color</b>: enter its way; against the signal it is a bet back
+          to the broken level, stopped by a close beyond the signal candle's low (UP) / high (DOWN). A doji skips.</p>
+        <h3>Why</h3>
+        <p>Many 15-pt breaks snap straight back. Backtest v1, E4 30 min: in 2026 the win rate went from 46% to 59%
+          (same) or 56% (follow); over 2015-2026 from 42% to 49% / 46%, with little change in points per trade.</p>
+        <h3>Where it is applied</h3>
+        <ul>
+          <li>Grid entries (E1) only; unconfirmed ones show as skipped E10. R4 bets and exits are not affected.</li>
           <li>Every rule set (v1-v3). Off by default.</li>
         </ul>
       </div>

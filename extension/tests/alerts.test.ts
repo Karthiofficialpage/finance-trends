@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AlertTracker, collectAlerts, nextTriggers, type Alert } from "@trend/core/alerts";
-import { RULESETS, runDay } from "@trend/core/strategy";
+import { NO_FILTERS, RULESETS, runDay } from "@trend/core/strategy";
 import type { Bar } from "@trend/core/types";
 
 type Fixture = { days: { day: string; bars: number[][] }[] };
@@ -139,5 +139,35 @@ describe("nextTriggers", () => {
     expect(n.up).toBe("green close 1,015.00 – 1,020.00 (level 1,000.00)");
     expect(n.down).toBe("red close 985.00 – 980.00 (level 1,000.00)");
     expect(nextTriggers(1000, 1030, RULESETS.v1).up).toBe("green close 1,065.00 or higher (level 1,050.00)");
+  });
+});
+
+describe("E10 signal alert", () => {
+  it("announces a pending signal once, then the entry on the next candle", () => {
+    const t0 = 1_800_000_000;
+    const rows = [
+      [100, 101, 90, 92],
+      [92, 95, 91, 94],
+      [80, 80, 73, 74],
+      [74, 78, 73, 77],
+    ];
+    const bars = rows.map(([open, high, low, close], i) => ({ time: t0 + i * 60, open, high, low, close }));
+    const ctx = (n: number) => ({
+      ruleset: RULESETS.v1,
+      symbol: "NIFTY",
+      lastClose: bars[n - 1].close,
+      lastClosedTime: bars[n - 1].time,
+      openingTime: bars[1].time,
+      doji: false,
+    });
+    const run = (n: number) =>
+      runDay(bars.slice(0, n), RULESETS.v1, false, true, 2, 0, false, false, { ...NO_FILTERS, confirm: "follow" });
+    const filter = { start: false, zones: false, skips: false };
+    const first = collectAlerts(run(3), ctx(3), filter);
+    expect(first.map((a) => a.kind)).toEqual(["signal"]);
+    expect(first[0].title).toBe("▼ DOWN signal · wait for the next candle");
+    const second = collectAlerts(run(4), ctx(4), filter);
+    expect(second.map((a) => a.kind)).toEqual(["entry"]);
+    expect(second[0].order).toMatchObject({ action: "BUY", rule: "E10", target: 90, stop: 73 });
   });
 });

@@ -17,9 +17,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import {
+  CONFIRM_CHOICES,
   clampNearMiss,
   clampWatch,
   optsLabel,
+  parseConfirm,
   parseWindow,
   type StrategyOpts,
   strategyHref,
@@ -137,6 +139,15 @@ export function LabBuilder({ rulesets, initialRuleset, initialOpts, cost, since,
               {[...new Set([...DAILY_LIMITS, opts.maxn])].sort((a, b) => a - b).map((n) => (
                 <NativeSelectOption key={n} value={String(n)}>
                   {n === 0 ? "No limit" : `At most ${n}`}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label={<><Code>E10</Code> Next candle</>} htmlFor="b-e10">
+            <NativeSelect id="b-e10" size="sm" value={opts.conf} onChange={(e) => set({ conf: parseConfirm(e.target.value) })}>
+              {CONFIRM_CHOICES.map(([v, label]) => (
+                <NativeSelectOption key={v} value={v}>
+                  {label}
                 </NativeSelectOption>
               ))}
             </NativeSelect>

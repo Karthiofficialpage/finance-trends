@@ -67,7 +67,7 @@ class LabConfig:
         f = c.filters
         return (
             f"{c.ruleset}|x5={c.tolerance}:{c.near_miss:g}|watch={c.watch}|fvg={c.fvg}|fw={c.fail_wait}"
-            f"|trend={f.trend}|win={f.entry_min}-{f.entry_max}|max={f.max_trades}"
+            f"|trend={f.trend}|win={f.entry_min}-{f.entry_max}|max={f.max_trades}|confirm={f.confirm}"
         )
 
 
@@ -244,6 +244,7 @@ def replay(store: BarStore, config: LabConfig) -> Trades:
             f.entry_min,
             f.entry_max,
             f.max_trades,
+            f.confirm,
         )
         if res is None:
             continue
@@ -275,6 +276,7 @@ def replay_scalp(store: BarStore, config: LabScalpConfig) -> Trades:
                 f.entry_min,
                 f.entry_max,
                 f.max_trades,
+                f.confirm,
             )
             grid_trades = res.trades if res is not None else []
         for t in run_scalp_day(bars, config.scalp, grid_trades):

@@ -181,6 +181,20 @@ RULEBOOK: tuple[Category, ...] = (
                 "setup, which on the filtered rule sets is usually the best one.",
                 optional=True,
             ),
+            Rule(
+                "E10",
+                "Next-candle confirmation",
+                "A grid entry (E1) is not taken on the trigger candle: the next candle decides, and the entry is at "
+                "its close. Same: enter only if its color agrees with the signal (green for UP, red for DOWN). "
+                "Follow: enter in its color's direction. If that is against the signal, it is a bet back to the "
+                "broken level, wrong if a candle closes beyond the trigger candle's low (UP) / high (DOWN). A doji "
+                "skips the signal.",
+                "2026-12-02",
+                note="Optional and off by default. Works with every rule set. Backtest 2015-2026 (v1, E4 30 min): "
+                "Same lifts the hit rate from about 42% to 49% with a third fewer trades; Follow lands at 46%. "
+                "Neither changes the points per trade much over the whole history; in 2026 both did clearly better.",
+                optional=True,
+            ),
         ),
     ),
     Category(

@@ -80,6 +80,7 @@ class StrategyRules(BaseModel):
     entry_min: float | None = None  # E8: entry window, pts past the level (None = no bound)
     entry_max: float | None = None
     max_trades: int = 0  # E9: entries a day, 0 = no limit
+    confirm: str = "off"  # E10: next-candle confirmation, "off", "same" or "follow"
 
 
 class RuleSetOut(BaseModel):
@@ -126,6 +127,7 @@ class MonthSummary(BaseModel):
     entry_min: float | None = None  # E8
     entry_max: float | None = None
     max_trades: int = 0  # E9
+    confirm: str = "off"  # E10
     month: str
     days: list[DaySummary]
     trades: int
@@ -171,6 +173,7 @@ class LabConfigOut(BaseModel):
     entry_min: float | None
     entry_max: float | None
     max_trades: int
+    confirm: str = "off"
 
 
 class EquityPoint(BaseModel):

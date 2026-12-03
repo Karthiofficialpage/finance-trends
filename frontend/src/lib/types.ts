@@ -71,6 +71,7 @@ export type DayDetail = {
     entry_min: number | null; // E8 entry window, pts past the level (null = no bound)
     entry_max: number | null;
     max_trades: number; // E9 entries a day, 0 = no limit
+    confirm?: string; // E10 next-candle confirmation: "off", "same" or "follow"
   };
   levels: number[];
   bars: Bar[];
@@ -94,6 +95,7 @@ export type MonthSummary = {
   entry_min: number | null; // E8
   entry_max: number | null;
   max_trades: number; // E9
+  confirm?: string; // E10
   month: string;
   days: DaySummary[];
   trades: number;
@@ -158,6 +160,7 @@ export type LabConfig = {
   entry_min: number | null;
   entry_max: number | null;
   max_trades: number;
+  confirm?: string;
 };
 
 /** Whole-history results of one option set, after costs, with wins booked at the take-profit limit price. */

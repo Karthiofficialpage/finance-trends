@@ -16,8 +16,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
+  CONFIRM_CHOICES,
   clampNearMiss,
   clampWatch,
+  parseConfirm,
   parseWindow,
   type StrategyOpts,
   strategyHref,
@@ -46,13 +48,14 @@ type Props = {
   e7Rule?: Rule;
   e8Rule?: Rule;
   e9Rule?: Rule;
+  e10Rule?: Rule;
 };
 
 /** E8 windows offered in the picker (pts past the level); the one in the URL is added when it is not listed. */
 const WINDOWS = ["", "15-20", "17-25", "17-30", "20-30"];
 const DAILY_LIMITS = [0, 1, 2, 3, 5];
 
-export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule }: Props) {
+export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const go = (rs: string, n: StrategyOpts) => start(() => router.push(strategyHref(day, rs, n)));
@@ -245,6 +248,24 @@ export function RulesetSwitch({ day, current, rulesets, opts, x5Rule, e4Rule, e5
           ))}
         </NativeSelect>
         <RuleInfo id="E9" rule={e9Rule} state={opts.maxn > 0 ? `${opts.maxn} a day` : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="e10" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">E10</span> Next candle
+        </Label>
+        <NativeSelect
+          id="e10"
+          size="sm"
+          value={opts.conf}
+          onChange={(e) => go(current, { ...opts, conf: parseConfirm(e.target.value) })}
+        >
+          {CONFIRM_CHOICES.map(([v, label]) => (
+            <NativeSelectOption key={v} value={v}>
+              {label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <RuleInfo id="E10" rule={e10Rule} state={CONFIRM_CHOICES.find(([v]) => v === opts.conf)?.[1] ?? "Off"} />
       </div>
       {pending && <Spinner className="text-muted-foreground" />}
     </div>

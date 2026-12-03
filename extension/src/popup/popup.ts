@@ -82,7 +82,16 @@ function bindToggles() {
   fw.addEventListener("change", () =>
     void save({ failWait: fw.checked }).then(() => (renderE6(), refreshStatus())),
   );
-  for (const id of ["x5", "e4", "e5", "e6"]) {
+  const confirm = $<HTMLSelectElement>("#confirm");
+  const renderE10 = () => {
+    confirm.value = settings.confirm;
+    $("#e10-state").textContent = confirm.selectedOptions[0]?.textContent ?? "Off";
+  };
+  renderE10();
+  confirm.addEventListener("change", () =>
+    void save(normalizeSettings({ ...settings, confirm: confirm.value })).then(() => (renderE10(), refreshStatus())),
+  );
+  for (const id of ["x5", "e4", "e5", "e6", "e10"]) {
     const infoToggle = $<HTMLButtonElement>(`#${id}-info-toggle`);
     infoToggle.addEventListener("click", () => {
       const open = infoToggle.getAttribute("aria-expanded") !== "true";

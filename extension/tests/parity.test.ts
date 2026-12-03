@@ -33,6 +33,9 @@ describe.each(files)("%s", (file) => {
     [rs, "E7 trend", true, 2, 0, `${rs}/trend`, false, false, { ...NO_FILTERS, trend: true }],
     [rs, "E8 17-25", true, 2, 0, `${rs}/window`, false, false, { ...NO_FILTERS, entryMin: 17, entryMax: 25 }],
     [rs, "E9 max 2", true, 2, 0, `${rs}/max2`, false, false, { ...NO_FILTERS, maxTrades: 2 }],
+    [rs, "E10 same", true, 2, 0, `${rs}/same`, false, false, { ...NO_FILTERS, confirm: "same" }],
+    [rs, "E10 follow", true, 2, 0, `${rs}/follow`, false, false, { ...NO_FILTERS, confirm: "follow" }],
+    [rs, "E10 follow + E4/E6/E9", true, 2, 30, `${rs}/follow30max2`, false, true, { ...NO_FILTERS, maxTrades: 2, confirm: "follow" }],
   ]) as [string, string, boolean, number, number, string, boolean?, boolean?, EntryFilters?][];
   it.each(cases)("rule set %s (%s) matches Python on every day", (rs, _label, tolerance, nearMiss, watch, key, fvg, fw, filters) => {
     let compared = 0;
@@ -70,5 +73,31 @@ describe("live sessions", () => {
     const final = runDay(bars, RULESETS.v1, true);
     expect(final?.open).toBeNull();
     expect(final?.trades[0]).toMatchObject({ outcome: "eod", exitPrice: 72 });
+  });
+});
+
+describe("E10 live", () => {
+  // anchor 90 (red -> green); the 09:17 red close at 74 crosses 75 -> DOWN signal on level 90
+  const t0 = 1_800_000_000;
+  const bars = (rows: number[][]) => rows.map(([open, high, low, close], i) => ({ time: t0 + i * 60, open, high, low, close }));
+  const head = [
+    [100, 101, 90, 92],
+    [92, 95, 91, 94],
+    [80, 80, 73, 74],
+  ];
+
+  it("reports the signal as pending until the next candle closes", () => {
+    const live = runDay(bars(head), RULESETS.v1, false, true, 2, 0, false, false, { ...NO_FILTERS, confirm: "follow" });
+    expect(live?.trades).toEqual([]);
+    expect(live?.open).toBeNull();
+    expect(live?.pending).toEqual({ side: "down", level: 90, time: t0 + 120, price: 74, mode: "follow" });
+    const final = runDay(bars(head), RULESETS.v1, true, true, 2, 0, false, false, { ...NO_FILTERS, confirm: "follow" });
+    expect(final?.pending).toBeNull();
+  });
+
+  it("follows a green next candle back to the broken level", () => {
+    const live = runDay(bars([...head, [74, 78, 73, 77]]), RULESETS.v1, false, true, 2, 0, false, false, { ...NO_FILTERS, confirm: "follow" });
+    expect(live?.pending).toBeNull();
+    expect(live?.open).toMatchObject({ side: "up", level: 73, target: 90, entryPrice: 77, rule: "E10" });
   });
 });
