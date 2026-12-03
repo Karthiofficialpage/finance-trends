@@ -293,11 +293,27 @@
       <div class="rulebook" id="x7-info" hidden>
         <p><b>X7 · Close in the take-profit range</b> <span class="tag" id="x7-state"></span></p>
         <h3>Rule</h3>
-        <p>A wick reaching the take-profit (target ∓ the X5 distance) is not enough: the trade is Right only when a
-          candle closes at or beyond it, and it exits at that close.</p>
+        <p>A wick reaching the X5 range (target ∓ the X5 distance) is not enough: the trade is Right only when a
+          candle closes inside it or beyond. The exit is still booked at that candle's low/high, as X5 books it.
+          Entries already past that line (no room to win) are skipped.</p>
         <h3>Where it is applied</h3>
         <ul>
           <li>Every entry (E1, E10, R4). Every rule set. Uses the X5 distance you set. Off by default.</li>
+        </ul>
+      </div>
+      <div class="x5">
+        <label><input type="checkbox" id="limit-fill" /> X8 limit fill</label>
+        <button type="button" class="info" id="x8-info-toggle" aria-expanded="false" aria-controls="x8-info"
+          aria-label="About rule X8" title="About rule X8">i</button>
+      </div>
+      <div class="rulebook" id="x8-info" hidden>
+        <p><b>X8 · Limit-order fill</b> <span class="tag" id="x8-state"></span></p>
+        <h3>Rule</h3>
+        <p>A win exits at exactly target ∓ the X5 distance, as a resting limit order fills, instead of at the
+          candle's low/high. Entries already past that price (no room to win) are skipped.</p>
+        <h3>Where it is applied</h3>
+        <ul>
+          <li>Every entry (E1, E10, R4). Every rule set. Works with X7. Off by default.</li>
         </ul>
       </div>
     </section>

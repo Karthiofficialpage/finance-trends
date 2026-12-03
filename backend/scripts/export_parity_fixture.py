@@ -120,7 +120,8 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
         # follow with E4 30 min, E6 and E9 2, "v1/rearm" = E11, "v1/rearmfollow" = E11 + E10 follow + E4 30,
         # "v1/windowsame" = E8 17-25 + E10 same, "v1/quick" = X6 quick exit, "v1/quickfollow" = X6 +
         # E10 follow + E6, "v1/close25" = X7 close in range at X5 25, "v1/close25follow" = X7 + E10 follow
-        # at X5 25, "v1/near25follow" = X5 25 + E10 follow
+        # at X5 25, "v1/near25follow" = X5 25 + E10 follow,
+        # "v1/limit25" = X8 at X5 25, "v1/closelimit25follow" = X7 + X8 + E10 follow at X5 25
         # (the others run without them)
         "results": {
             f"{rs}{suffix}": result_json(run_day(bars, RULESETS[rs], tol, near, watch, fvg, fw, *filters))
@@ -154,6 +155,24 @@ def day_json(label: str, bars: pd.DataFrame) -> dict[str, Any]:
                     (False, None, None, 0, "follow", False, False, True),
                 ),
                 ("/near25follow", True, 25.0, 0, False, False, (False, None, None, 0, "follow", False)),
+                (
+                    "/limit25",
+                    True,
+                    25.0,
+                    0,
+                    False,
+                    False,
+                    (False, None, None, 0, "off", False, False, False, True),
+                ),
+                (
+                    "/closelimit25follow",
+                    True,
+                    25.0,
+                    0,
+                    False,
+                    False,
+                    (False, None, None, 0, "follow", False, False, True, True),
+                ),
             )
         },
     }

@@ -45,7 +45,8 @@ export type EntryFilters = {
   confirm?: ConfirmMode; // E10 (missing = off)
   rearm?: boolean; // E11: after a target, wait for price to touch the level again (missing = off)
   quickExit?: boolean; // X6: close if the candle after the entry closes against the trade (missing = off)
-  closeExit?: boolean; // X7: a win needs a close at/past the take-profit, exits at that close (missing = off)
+  closeExit?: boolean; // X7: a win needs a close at/past the X5 range; exit still at the low/high (missing = off)
+  limitFill?: boolean; // X8: a win fills at the take-profit (limit order), not the low/high (missing = off)
 };
 export const NO_FILTERS: EntryFilters = {
   trend: false,
@@ -56,6 +57,7 @@ export const NO_FILTERS: EntryFilters = {
   rearm: false,
   quickExit: false,
   closeExit: false,
+  limitFill: false,
 };
 
 /** E5: the direction of the fair value gap the 3 candles j-2..j leave, if any. */
@@ -154,10 +156,10 @@ export function levelsFor(bars: Bar[], anchor: number): number[] {
 
 type Open = { side: Side; level: number; target: number; entryI: number; rule: Trade["rule"] };
 
-/** X5: the price a winning trade fills at, `tol` pts before the target. */
+/** X5: the edge of the near-miss range, `tol` pts before the target (X7/X8 take-profit). */
 export const takeProfit = (side: Side, target: number, tol: number) => (side === "down" ? target + tol : target - tol);
 
-/** X5: the take-profit is beyond the entry price, so a win is a gain. */
+/** The take-profit is beyond the entry price, so a win is a gain (X7/X8; tol 0 = the target). */
 export function hasRoom(side: Side, entry: number, target: number, tol: number): boolean {
   const tp = takeProfit(side, target, tol);
   return side === "down" ? tp < entry : tp > entry;
@@ -224,6 +226,9 @@ export function runDay(
   const rearm = filters.rearm ?? false; // E11
   const quickExit = filters.quickExit ?? false; // X6
   const closeExit = filters.closeExit ?? false; // X7
+  const limitFill = filters.limitFill ?? false; // X8
+  const guard = closeExit || limitFill; // X7/X8: skip entries whose take-profit is not beyond the entry
+  const room = guard ? tol : 0; // off: only a close already at/past the target itself blocks (E10)
   const spent = new Map<string, [Side, number, number]>(); // E11: won E1 trades' (side, level) -> exit candle
   let pending: [Side, number, number] | null = null; // E10: (side, level, trigger candle) to decide
 
@@ -239,7 +244,7 @@ export function runDay(
       outcome,
       rule: t.rule,
       ...(exitRule ? { exitRule } : {}),
-      takeProfit: takeProfit(t.side, t.target, tol),
+      takeProfit: takeProfit(t.side, t.target, room),
     });
   };
   const skip = (side: Side, level: number, i: number, rule: string, reason: string) =>
@@ -254,15 +259,16 @@ export function runDay(
     let exited = false;
     if (cur !== null) {
       const down = cur.side === "down";
-      const tp = takeProfit(cur.side, cur.target, tol); // X5: a resting limit order fills here
+      const tp = takeProfit(cur.side, cur.target, tol); // X5: the edge of the near-miss range
       // X7: the close, not the wick, must reach the take-profit
       const hit = closeExit ? (down ? c[i] <= tp : c[i] >= tp) : down ? lo[i] <= tp : h[i] >= tp;
       const failed = cur.side === "down" ? c[i] > cur.level : c[i] < cur.level;
       const entryClose = c[cur.entryI];
       const quick = quickExit && i === cur.entryI + 1 && (down ? c[i] > entryClose : c[i] < entryClose);
       if (hit) {
-        if (closeExit) closeTrade(cur, i, c[i], "target", "X7"); // X7: exits at the close
-        else closeTrade(cur, i, tp, "target"); // X1/X5 (and X4: target wins a same-candle tie)
+        // X8: a resting limit order fills at the take-profit; else X5 (and X7): that low/high, capped at the target
+        const fill = limitFill ? tp : down ? Math.max(lo[i], cur.target) : Math.min(h[i], cur.target);
+        closeTrade(cur, i, fill, "target", closeExit ? "X7" : undefined); // X1/X5 (and X4: target wins a same-candle tie)
         if (rearm && cur.rule === "E1") spent.set(`${cur.side}|${cur.level}`, [cur.side, cur.level, i]); // E11
         cur = null;
         exited = true;
@@ -329,14 +335,14 @@ export function runDay(
           let tp: number;
           if (nside === pSide) {
             const tgt = nside === "down" ? pLevel - GRID : pLevel + GRID;
-            cur = hasRoom(nside, c[i], tgt, tol) ? { side: nside, level: pLevel, target: tgt, entryI: i, rule: "E1" } : null;
-            tp = takeProfit(nside, tgt, tol);
+            cur = hasRoom(nside, c[i], tgt, room) ? { side: nside, level: pLevel, target: tgt, entryI: i, rule: "E1" } : null;
+            tp = takeProfit(nside, tgt, room);
           } else {
-            cur = flip(pSide, pLevel, i, c, tol);
-            tp = takeProfit(nside, pLevel, tol);
+            cur = flip(pSide, pLevel, i, c, room);
+            tp = takeProfit(nside, pLevel, room);
           }
-          if (cur === null && tol > 0 && !hasRoom(nside, c[i], tp, 0)) {
-            // X5: no room
+          if (cur === null && room > 0 && !hasRoom(nside, c[i], tp, 0)) {
+            // X7/X8: no room
             skipped.push({ side: nside, level: pLevel, time: times[i], price: c[i], rule: "X5", reason: `Confirmed at ${fmt(c[i])}, already past the take-profit ${fmt(tp)}` });
             continue;
           }
@@ -464,8 +470,8 @@ export function runDay(
       continue;
     }
     const target = side === "down" ? level - GRID : level + GRID;
-    if (!hasRoom(side, c[i], target, tol)) {
-      // X5: the take-profit is not beyond the entry
+    if (guard && !hasRoom(side, c[i], target, tol)) {
+      // X7/X8: the take-profit is not beyond the entry
       skip(side, level, i, "X5", `Take-profit ${fmt(takeProfit(side, target, tol))} is not beyond the entry ${fmt(c[i])}`);
       continue;
     }
@@ -485,7 +491,7 @@ export function runDay(
         entryTime: times[cur.entryI],
         entryPrice: c[cur.entryI],
         rule: cur.rule,
-        takeProfit: takeProfit(cur.side, cur.target, tol),
+        takeProfit: takeProfit(cur.side, cur.target, room),
       };
     }
   }

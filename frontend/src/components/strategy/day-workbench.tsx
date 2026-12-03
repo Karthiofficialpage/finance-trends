@@ -260,9 +260,9 @@ export function DayWorkbench({ detail: full, live }: { detail: DayDetail; live?:
               {price(sel.target)} ·{" "}
               {sel.outcome === "target"
                 ? sel.exit_rule === "X7"
-                  ? `a candle closed ${sel.side === "down" ? "at or below" : "at or above"} the take-profit ${price(sel.take_profit ?? sel.target)} (X7), exited at that close`
+                  ? `a candle closed ${sel.side === "down" ? "at or below" : "at or above"} ${price(sel.take_profit ?? sel.target)} (X7), exit at its ${sel.side === "down" ? "low" : "high"} ${price(sel.exit_price)}`
                   : sel.take_profit !== undefined && sel.take_profit !== sel.target
-                  ? `took profit at ${price(sel.take_profit)} (X5)`
+                  ? `took profit at ${price(sel.take_profit)} (X8)`
                   : "reached it"
                 : sel.outcome === "failed"
                   ? sel.exit_rule === "X6"

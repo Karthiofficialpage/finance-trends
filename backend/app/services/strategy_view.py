@@ -104,6 +104,7 @@ def _result(
         f.rearm,
         f.quick_exit,
         f.close_exit,
+        f.limit_fill,
     )
 
 
@@ -259,6 +260,7 @@ def day_detail(
             rearm=filters.rearm,
             quick_exit=filters.quick_exit,
             close_exit=filters.close_exit,
+            limit_fill=filters.limit_fill,
         ),
         levels=levels,
         bars=[
@@ -305,6 +307,7 @@ def month_summary(
         rearm=filters.rearm,
         quick_exit=filters.quick_exit,
         close_exit=filters.close_exit,
+        limit_fill=filters.limit_fill,
         month=month,
         days=days,
         trades=sum(x.trades for x in days),

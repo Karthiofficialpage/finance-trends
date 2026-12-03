@@ -86,6 +86,7 @@ class StrategyRules(BaseModel):
     rearm: bool = False  # E11: re-arm a level only after price touches it again
     quick_exit: bool = False  # X6: close if the candle after the entry closes against the trade
     close_exit: bool = False  # X7: a win needs a close at/past the take-profit
+    limit_fill: bool = False  # X8: a win fills at the take-profit, not the low/high
 
 
 class RuleSetOut(BaseModel):
@@ -175,6 +176,7 @@ class MonthSummary(BaseModel):
     rearm: bool = False  # E11
     quick_exit: bool = False  # X6
     close_exit: bool = False  # X7: a win needs a close at/past the take-profit
+    limit_fill: bool = False  # X8: a win fills at the take-profit, not the low/high
     month: str
     days: list[DaySummary]
     trades: int
@@ -224,6 +226,7 @@ class LabConfigOut(BaseModel):
     rearm: bool = False
     quick_exit: bool = False
     close_exit: bool = False  # X7: a win needs a close at/past the take-profit
+    limit_fill: bool = False  # X8: a win fills at the take-profit, not the low/high
 
 
 class EquityPoint(BaseModel):

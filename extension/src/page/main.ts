@@ -216,6 +216,7 @@ function start() {
         rearm: settings.rearm,
         quickExit: settings.quickExit,
         closeExit: settings.closeExit,
+        limitFill: settings.limitFill,
       });
       const lastBar = s.bars[s.bars.length - 1] ?? null;
       const date = istDate((s.bars[0] ?? s.forming)!.time);

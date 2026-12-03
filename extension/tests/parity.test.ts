@@ -44,6 +44,8 @@ describe.each(files)("%s", (file) => {
     [rs, "X7 close in range (X5 25)", true, 25, 0, `${rs}/close25`, false, false, { ...NO_FILTERS, closeExit: true }],
     [rs, "X7 + E10 follow (X5 25)", true, 25, 0, `${rs}/close25follow`, false, false, { ...NO_FILTERS, confirm: "follow", closeExit: true }],
     [rs, "X5 25 + E10 follow", true, 25, 0, `${rs}/near25follow`, false, false, { ...NO_FILTERS, confirm: "follow" }],
+    [rs, "X8 limit fill (X5 25)", true, 25, 0, `${rs}/limit25`, false, false, { ...NO_FILTERS, limitFill: true }],
+    [rs, "X7 + X8 + E10 follow (X5 25)", true, 25, 0, `${rs}/closelimit25follow`, false, false, { ...NO_FILTERS, confirm: "follow", closeExit: true, limitFill: true }],
   ]) as [string, string, boolean, number, number, string, boolean?, boolean?, EntryFilters?][];
   it.each(cases)("rule set %s (%s) matches Python on every day", (rs, _label, tolerance, nearMiss, watch, key, fvg, fw, filters) => {
     let compared = 0;

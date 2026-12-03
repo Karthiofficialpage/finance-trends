@@ -60,6 +60,7 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter,
           rearm: full.rules.rearm ?? false,
           quickExit: full.rules.quick_exit ?? false,
           closeExit: full.rules.close_exit ?? false,
+          limitFill: full.rules.limit_fill ?? false,
         }) : null;
   const doji = n >= 2 && full.anchor === null;
 

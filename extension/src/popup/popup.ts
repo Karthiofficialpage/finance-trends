@@ -154,7 +154,14 @@ function bindToggles() {
   };
   renderX7();
   closeExit.addEventListener("change", () => void save({ closeExit: closeExit.checked }).then(() => (renderX7(), refreshStatus())));
-  for (const id of ["x5", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "x6", "x7"]) {
+  const limitFill = $<HTMLInputElement>("#limit-fill");
+  const renderX8 = () => {
+    limitFill.checked = settings.limitFill;
+    $("#x8-state").textContent = settings.limitFill ? "On" : "Off";
+  };
+  renderX8();
+  limitFill.addEventListener("change", () => void save({ limitFill: limitFill.checked }).then(() => (renderX8(), refreshStatus())));
+  for (const id of ["x5", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "x6", "x7", "x8"]) {
     const infoToggle = $<HTMLButtonElement>(`#${id}-info-toggle`);
     infoToggle.addEventListener("click", () => {
       const open = infoToggle.getAttribute("aria-expanded") !== "true";

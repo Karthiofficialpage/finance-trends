@@ -4,9 +4,10 @@ Each option set (a `LabConfig`) is replayed once over every session in the store
 in memory (and on disk, keyed by engine version and data) as a compact array, so scoring them for a
 different cost per trade or period is instant.
 
-Exits are booked as a live order would fill them: the engine closes a win at its X5 take-profit
-(`target -/+ near_miss`, a resting limit order), failures (X2) and end-of-day exits (X3) at candle
-closes.
+Exits are booked as a live order would fill them. With the X5 near miss on, the engine closes a
+winning trade at the candle's best low/high once it comes within `near_miss` of the target; live, that
+is a limit order at `target -/+ near_miss`, so the lab books wins there instead (X8 makes the engine
+itself fill there). Failures (X2) and end-of-day exits (X3) are at candle closes already.
 """
 
 import hashlib
@@ -31,6 +32,7 @@ from app.ml.strategy import (
     TARGET_TOLERANCE,
     EntryFilters,
     Outcome,
+    Side,
     run_day,
 )
 from app.services.bar_store import BarStore
@@ -66,7 +68,7 @@ class LabConfig:
         return (
             f"{c.ruleset}|x5={c.tolerance}:{c.near_miss:g}|watch={c.watch}|fvg={c.fvg}|fw={c.fail_wait}"
             f"|trend={f.trend}|win={f.entry_min}-{f.entry_max}|max={f.max_trades}|confirm={f.confirm}|rearm={f.rearm}"
-            f"|qx={f.quick_exit}|cx={f.close_exit}"
+            f"|qx={f.quick_exit}|cx={f.close_exit}|lf={f.limit_fill}"
         )
 
 
@@ -258,6 +260,15 @@ class Metrics:
     by_year: list[tuple[int, float]]
 
 
+def _realistic_points(
+    t_side: Side, entry: float, target: float, points: float, outcome: Outcome, tol: float
+) -> float:
+    if outcome is not Outcome.TARGET or tol == 0:
+        return points
+    exit_ = target - tol if t_side is Side.UP else target + tol
+    return round((exit_ - entry) if t_side is Side.UP else (entry - exit_), 2)
+
+
 def replay(store: BarStore, config: LabConfig) -> Trades:
     """Every trade of `config` over all sessions in `store`, as a (n, 4) array (see module doc)."""
     c = config.normalized()
@@ -281,11 +292,13 @@ def replay(store: BarStore, config: LabConfig) -> Trades:
             f.rearm,
             f.quick_exit,
             f.close_exit,
+            f.limit_fill,
         )
         if res is None:
             continue
         for t in res.trades:
-            rows.append((di, t.entry_time.hour * 60 + t.entry_time.minute, t.points, OUTCOME_CODE[t.outcome]))
+            pts = _realistic_points(t.side, t.entry_price, t.target, t.points, t.outcome, c.near_miss)
+            rows.append((di, t.entry_time.hour * 60 + t.entry_time.minute, pts, OUTCOME_CODE[t.outcome]))
     return np.array(rows, dtype=float).reshape(-1, 4)
 
 
@@ -315,6 +328,7 @@ def replay_scalp(store: BarStore, config: LabScalpConfig) -> Trades:
                 f.rearm,
                 f.quick_exit,
                 f.close_exit,
+                f.limit_fill,
             )
             grid_trades = res.trades if res is not None else []
         for t in run_scalp_day(bars, config.scalp, grid_trades):

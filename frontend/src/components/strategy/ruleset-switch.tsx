@@ -59,13 +59,14 @@ type Props = {
   e11Rule?: Rule;
   x6Rule?: Rule;
   x7Rule?: Rule;
+  x8Rule?: Rule;
 };
 
 /** E8 windows offered in the picker (pts past the level); the one in the URL is added when it is not listed. */
 const WINDOWS = ["", "15-20", "17-25", "17-30", "20-30"];
 const DAILY_LIMITS = [0, 1, 2, 3, 5];
 
-export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule, x6Rule, x7Rule }: Props) {
+export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule, x6Rule, x7Rule, x8Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const go = (rs: string, n: StrategyOpts) =>
@@ -316,6 +317,19 @@ export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts,
           <span className="font-mono text-muted-foreground">X7</span> Close in range
         </Label>
         <RuleInfo id="X7" rule={x7Rule} state={opts.cx ? "On" : "Off"} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Switch
+          id="x8"
+          size="sm"
+          checked={opts.lf}
+          onCheckedChange={(lf) => go(current, { ...opts, lf })}
+          aria-label="X8 limit-order fill"
+        />
+        <Label htmlFor="x8" className="text-sm font-normal">
+          <span className="font-mono text-muted-foreground">X8</span> Limit fill
+        </Label>
+        <RuleInfo id="X8" rule={x8Rule} state={opts.lf ? "On" : "Off"} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Label htmlFor="scalp" className="text-sm font-normal">

@@ -45,7 +45,8 @@ export type Settings = {
   maxTrades: number; // E9: entries a day, 0 = no limit
   rearm: boolean; // E11: after a target, wait for price to touch the level again, off by default
   quickExit: boolean; // X6: close if the candle after the entry closes against the trade, off by default
-  closeExit: boolean; // X7: a win needs a candle close at/past the take-profit, exits at that close; off by default
+  closeExit: boolean; // X7: a win needs a candle close in the X5 range (exit still at the low/high); off by default
+  limitFill: boolean; // X8: a win fills at the take-profit (limit order), not the low/high; off by default
   confirm: ConfirmMode; // E10: decide a grid entry on the next candle ("same" / "follow"), off by default
   layers: Layers;
   panel: boolean;
@@ -67,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rearm: false,
   quickExit: false,
   closeExit: false,
+  limitFill: false,
   confirm: "off",
   layers: { levels: true, trades: true, skips: true, zones: true, fvg: false, labels: true },
   panel: true,
@@ -113,7 +115,7 @@ export function parseWindow(v: string): [number | null, number | null] {
 }
 
 type SuffixOpts = Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch"> &
-  Partial<Pick<Settings, "fairValueGap" | "failWait" | "trend" | "entryMin" | "entryMax" | "maxTrades" | "confirm" | "rearm" | "quickExit" | "closeExit">>;
+  Partial<Pick<Settings, "fairValueGap" | "failWait" | "trend" | "entryMin" | "entryMax" | "maxTrades" | "confirm" | "rearm" | "quickExit" | "closeExit" | "limitFill">>;
 
 /** Short rule-set suffix for X5, X6 and E4-E11, e.g. " + X5 ±2 + E4 30 min + E10 follow" (each left out when switched off). */
 export const optsSuffix = (s: SuffixOpts) =>
@@ -129,7 +131,8 @@ export const optsSuffix = (s: SuffixOpts) =>
   (s.confirm && s.confirm !== "off" ? ` + E10 ${s.confirm}` : "") +
   (s.rearm ? " + E11 re-arm" : "") +
   (s.quickExit ? " + X6 quick exit" : "") +
-  (s.closeExit ? " + X7 close in range" : "");
+  (s.closeExit ? " + X7 close in range" : "") +
+  (s.limitFill ? " + X8 limit fill" : "");
 
 export function normalizeSettings(raw: unknown): Settings {
   const s = (raw ?? {}) as Partial<Settings>;
@@ -154,6 +157,7 @@ export function normalizeSettings(raw: unknown): Settings {
     rearm: typeof s.rearm === "boolean" ? s.rearm : DEFAULT_SETTINGS.rearm,
     quickExit: typeof s.quickExit === "boolean" ? s.quickExit : DEFAULT_SETTINGS.quickExit,
     closeExit: typeof s.closeExit === "boolean" ? s.closeExit : DEFAULT_SETTINGS.closeExit,
+    limitFill: typeof s.limitFill === "boolean" ? s.limitFill : DEFAULT_SETTINGS.limitFill,
     confirm: CONFIRM_MODES.includes(s.confirm as ConfirmMode) ? (s.confirm as ConfirmMode) : DEFAULT_SETTINGS.confirm,
     layers,
     panel: typeof s.panel === "boolean" ? s.panel : DEFAULT_SETTINGS.panel,
