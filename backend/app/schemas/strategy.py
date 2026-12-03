@@ -92,6 +92,34 @@ class RuleSetOut(BaseModel):
     tracks_zones: bool
 
 
+class ScalpTradeOut(BaseModel):
+    side: Side
+    entry_time: int
+    entry_price: float
+    take_profit: float  # price
+    stop: float  # price
+    exit_time: int
+    exit_price: float
+    outcome: str  # target, stop or eod
+    points: float
+    minutes: int
+
+
+class ScalpDayOut(BaseModel):
+    """The separate scalp strategy (SC1-SC5) on this day, guarded against this page's grid trades."""
+
+    top: float  # SC1 opening range
+    bottom: float
+    range_start: int
+    range_end: int
+    trade_from: int  # SC2: breakouts trade from this candle
+    take_profit: float  # SC3 bracket in points
+    stop: float
+    guard: str  # SC5
+    trades: list[ScalpTradeOut]
+    net_points: float
+
+
 class DayDetail(BaseModel):
     ruleset: str
     tolerance: bool
@@ -105,6 +133,7 @@ class DayDetail(BaseModel):
     trades: list[TradeOut]
     skipped: list[SkipOut]
     zones: list[ZoneOut]
+    scalp: ScalpDayOut | None = None
     prev_date: date | None
     next_date: date | None
 

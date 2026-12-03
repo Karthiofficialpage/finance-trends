@@ -15,7 +15,7 @@ import { useEffect, useRef } from "react";
 import { price } from "@/lib/format";
 import type { OpenTrade } from "@/lib/replay";
 import { fairValueGaps } from "@/lib/trend-core/fvg";
-import type { DayDetail, Skip, Zone } from "@/lib/types";
+import type { DayDetail, ScalpTrade, Skip, Zone } from "@/lib/types";
 
 import { type Layers, type Palette, StrategyOverlay } from "./overlay";
 
@@ -48,6 +48,7 @@ function readPalette(): Palette {
     up: v("--up"),
     down: v("--down"),
     eod: v("--eod"),
+    scalp: v("--scalp"),
   };
 }
 
@@ -72,6 +73,9 @@ type Props = {
   detail: DayDetail;
   /** replay: a trade still running at the last closed candle */
   open?: OpenTrade | null;
+  /** replay: a scalp still running at the last closed candle */
+  scalpOpen?: ScalpTrade | null;
+  selectedScalp?: number | null;
   skips: Skip[];
   zones: Zone[];
   selected: number | null;
@@ -81,7 +85,19 @@ type Props = {
   focus: Focus;
 };
 
-export function StrategyChart({ detail, open = null, skips, zones, selected, selectedSkip, layers, onSelect, focus }: Props) {
+export function StrategyChart({
+  detail,
+  open = null,
+  scalpOpen = null,
+  selectedScalp = null,
+  skips,
+  zones,
+  selected,
+  selectedSkip,
+  layers,
+  onSelect,
+  focus,
+}: Props) {
   const box = useRef<HTMLDivElement>(null);
   const ohlc = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -129,7 +145,10 @@ export function StrategyChart({ detail, open = null, skips, zones, selected, sel
       selectedSkip: null,
       openTimes: null,
       selected: null,
-      layers: { zones: true, paths: true, labels: true, skips: true, sr: true, fvg: false },
+      scalp: null,
+      scalpOpen: null,
+      selectedScalp: null,
+      layers: { zones: true, paths: true, labels: true, skips: true, sr: true, fvg: false, scalp: true },
       colors: c,
     });
     s.attachPrimitive(ov);
@@ -221,6 +240,7 @@ export function StrategyChart({ detail, open = null, skips, zones, selected, sel
       levels: detail.levels,
       trigger: detail.rules.trigger,
       trades: detail.trades,
+      scalp: detail.scalp,
       gaps: fairValueGaps(
         b,
         detail.rules.fair_value_gap
@@ -238,8 +258,8 @@ export function StrategyChart({ detail, open = null, skips, zones, selected, sel
   }, [detail]);
 
   useEffect(() => {
-    overlay.current?.update({ selected, selectedSkip, layers, skips, zones, open });
-  }, [selected, selectedSkip, layers, skips, zones, open]);
+    overlay.current?.update({ selected, selectedSkip, layers, skips, zones, open, scalpOpen, selectedScalp });
+  }, [selected, selectedSkip, layers, skips, zones, open, scalpOpen, selectedScalp]);
 
   // zoom when the list asks for it
   useEffect(() => {

@@ -69,6 +69,30 @@ class ScalpTrade:
         return round(sign * (self.exit_price - self.entry_price), 2)
 
 
+@dataclass(frozen=True, slots=True)
+class OpeningRange:
+    top: float
+    bottom: float
+    start: pd.Timestamp  # first and last candle of the range
+    end: pd.Timestamp
+
+
+def opening_range(bars: pd.DataFrame, config: ScalpConfig = ScalpConfig()) -> OpeningRange | None:
+    """SC1: the range of the first `range_minutes` candles, or None when the session has nothing after it."""
+    times = pd.DatetimeIndex(bars.index)
+    if len(times) == 0:
+        return None
+    in_range = times < times[0] + pd.Timedelta(minutes=config.range_minutes)
+    if in_range.all():
+        return None
+    return OpeningRange(
+        float(bars["high"].to_numpy()[in_range].max()),
+        float(bars["low"].to_numpy()[in_range].min()),
+        times[0],
+        times[in_range][-1],
+    )
+
+
 def grid_sides(bars: pd.DataFrame, grid_trades: list[Trade]) -> npt.NDArray[np.int_]:
     """+1/-1 on the candles where a grid trade is open (its entry candle through its exit candle), else 0."""
     side = np.zeros(len(bars), dtype=int)
@@ -85,15 +109,14 @@ def run_scalp_day(
     """Scalps for one session of 1-minute OHLC bars (DatetimeIndex, sorted)."""
     c_ = config
     n = len(bars)
-    if n <= c_.range_minutes:
+    rng = opening_range(bars, c_)
+    if rng is None:
         return []
+    top, bottom = rng.top, rng.bottom  # SC1
     times = pd.DatetimeIndex(bars.index)
     h, lo, c = (bars[k].to_numpy(dtype=float) for k in ("high", "low", "close"))
     t0 = times[0]
     in_range = times < t0 + pd.Timedelta(minutes=c_.range_minutes)
-    if in_range.all():
-        return []
-    top, bottom = float(h[in_range].max()), float(lo[in_range].min())  # SC1
     start = t0 + pd.Timedelta(minutes=c_.start)
     hh, mm = (int(x) for x in c_.cutoff.split(":"))
     cutoff = t0.normalize() + pd.Timedelta(hours=hh, minutes=mm)

@@ -78,8 +78,38 @@ export type DayDetail = {
   trades: Trade[];
   skipped: Skip[];
   zones: Zone[];
+  /** the separate scalp strategy (SC1-SC5) on this day, guarded against the grid trades above */
+  scalp: ScalpDay | null;
   prev_date: string | null;
   next_date: string | null;
+};
+
+export type ScalpOutcome = "target" | "stop" | "eod";
+
+export type ScalpTrade = {
+  side: Side;
+  entry_time: number;
+  entry_price: number;
+  take_profit: number; // price
+  stop: number; // price
+  exit_time: number;
+  exit_price: number;
+  outcome: ScalpOutcome;
+  points: number;
+  minutes: number;
+};
+
+export type ScalpDay = {
+  top: number; // SC1 opening range
+  bottom: number;
+  range_start: number;
+  range_end: number;
+  trade_from: number; // SC2: breakouts trade from this candle
+  take_profit: number; // SC3 bracket in points
+  stop: number;
+  guard: string; // SC5
+  trades: ScalpTrade[];
+  net_points: number;
 };
 
 export type DaysIndex = { first: string | null; last: string | null; count: number; days: string[] };

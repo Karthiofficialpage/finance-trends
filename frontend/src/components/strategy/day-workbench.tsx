@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { OUTCOME_LABEL, hhmm, price, signed, tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { canReplay } from "@/lib/replay";
-import type { DayDetail, Outcome, Side } from "@/lib/types";
+import type { DayDetail, Outcome, ScalpOutcome, Side } from "@/lib/types";
 
 import type { Layers } from "./overlay";
 import { AlertStack, ReplayBar, ReplayStatus, useReplay } from "./replay";
@@ -26,12 +26,19 @@ const OUTCOME_BADGE: Record<Outcome, string> = {
   eod: "border-transparent bg-muted text-muted-foreground",
 };
 
+const SCALP_BADGE: Record<ScalpOutcome, { label: string; className: string }> = {
+  target: { label: "Take-profit", className: "border-transparent bg-up/15 text-up" },
+  stop: { label: "Stop", className: "border-transparent bg-down/15 text-down" },
+  eod: { label: "Open at close", className: "border-transparent bg-muted text-muted-foreground" },
+};
+
 const LAYERS: { key: keyof Layers; label: string }[] = [
   { key: "zones", label: "±15 zones" },
   { key: "paths", label: "Trade paths" },
   { key: "sr", label: "Res / sup zones" },
   { key: "fvg", label: "Fair value gaps" },
   { key: "skips", label: "Skipped" },
+  { key: "scalp", label: "Scalps" },
   { key: "labels", label: "Labels" },
 ];
 
@@ -66,6 +73,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
 
   const [selected, setSelected] = useState<number | null>(null);
   const [selectedSkip, setSelectedSkip] = useState<number | null>(null);
+  const [selectedScalp, setSelectedScalp] = useState<number | null>(null);
   const [layers, setLayers] = useState<Layers>({
     zones: true,
     paths: true,
@@ -73,6 +81,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
     skips: true,
     sr: true,
     fvg: detail.rules.fair_value_gap, // E5 on: show the gaps it uses; the toggle works either way
+    scalp: true,
   });
   // switching E5 on or off follows with the gap boxes (state adjusted during render, no effect)
   const [fvgRule, setFvgRule] = useState(detail.rules.fair_value_gap);
@@ -91,6 +100,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
     setDayKey(key);
     setSelected(null);
     setSelectedSkip(null);
+    setSelectedScalp(null);
     setSkipFilter(defaultFilter);
   }
 
@@ -102,10 +112,12 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
   const onChartSelect = useCallback((i: number | null) => {
     setSelected(i);
     setSelectedSkip(null);
+    setSelectedScalp(null);
   }, []);
 
   const pickTrade = (i: number | null) => {
     setSelectedSkip(null);
+    setSelectedScalp(null);
     setSelected(i);
     const t = i !== null ? detail.trades[i] : null;
     setFocus((f) => {
@@ -116,6 +128,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
 
   const pickSkip = (i: number | null) => {
     setSelected(null);
+    setSelectedScalp(null);
     setSelectedSkip(i);
     const s = i !== null ? visibleSkips[i] : null;
     setFocus((f) => {
@@ -124,7 +137,20 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
     });
   };
 
+  const scalps = detail.scalp?.trades ?? [];
+  const pickScalp = (i: number | null) => {
+    setSelected(null);
+    setSelectedSkip(null);
+    setSelectedScalp(i);
+    const t = i !== null ? scalps[i] : null;
+    setFocus((f) => {
+      const k = (f?.key ?? 0) + 1;
+      return t ? { from: t.entry_time - pad, to: t.exit_time + pad, key: k } : { fit: true, key: k };
+    });
+  };
+
   const sel = selected !== null ? detail.trades[selected] : null;
+  const scalpSel = selectedScalp !== null ? (scalps[selectedScalp] ?? null) : null;
   const skip = selectedSkip !== null ? visibleSkips[selectedSkip] : null;
 
   return (
@@ -146,6 +172,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
                   skips: v.includes("skips"),
                   sr: layerList.some((l) => l.key === "sr") ? v.includes("sr") : cur.sr,
                   fvg: v.includes("fvg"),
+                  scalp: v.includes("scalp"),
                 }))
               }
               aria-label="Chart layers"
@@ -178,6 +205,8 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
           <AlertStack r={replay} />
           <StrategyChart
             open={replay.frame?.open ?? null}
+            scalpOpen={replay.frame?.scalpOpen ?? null}
+            selectedScalp={selectedScalp}
             detail={detail}
             skips={visibleSkips}
             zones={detail.zones}
@@ -189,8 +218,19 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
           />
         </div>
         <CardFooter className="min-h-12 border-t !py-3 text-sm" aria-live="polite">
-          {replay.on && !sel && !skip ? (
+          {replay.on && !sel && !skip && !scalpSel ? (
             <ReplayStatus r={replay} />
+          ) : scalpSel && selectedScalp !== null ? (
+            <p className="tabular-nums">
+              <span className="font-semibold text-scalp">S{selectedScalp + 1}</span>{" "}
+              <span className={scalpSel.side === "up" ? "text-up" : "text-down"}>{scalpSel.side === "up" ? "BUY" : "SELL"}</span>{" "}
+              scalp · closed {scalpSel.side === "up" ? "above the range high" : "below the range low"}{" "}
+              {price(scalpSel.side === "up" ? (detail.scalp?.top ?? 0) : (detail.scalp?.bottom ?? 0))} at {hhmm(scalpSel.entry_time)} @{" "}
+              {price(scalpSel.entry_price)} · take-profit {price(scalpSel.take_profit)}, stop {price(scalpSel.stop)} ·{" "}
+              {scalpSel.outcome === "target" ? "hit the take-profit" : scalpSel.outcome === "stop" ? "stopped out" : "still open at close"} at{" "}
+              {hhmm(scalpSel.exit_time)} after {scalpSel.minutes} min ·{" "}
+              <span className={cn("font-semibold", tone(scalpSel.points))}>{signed(scalpSel.points)} pts</span>
+            </p>
           ) : sel && selected !== null ? (
             <p className="tabular-nums">
               <span className="font-semibold">#{selected + 1}</span>{" "}
@@ -249,6 +289,7 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
             <TabsList>
               <TabsTrigger value="trades">Trades ({detail.trades.length})</TabsTrigger>
               <TabsTrigger value="skipped">Skipped ({detail.skipped.length})</TabsTrigger>
+              <TabsTrigger value="scalps">Scalps ({scalps.length})</TabsTrigger>
             </TabsList>
             <span className="text-xs text-muted-foreground">Click a row to zoom the chart to it</span>
           </CardHeader>
@@ -312,6 +353,84 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
                         <TableCell className={cn("pr-6 text-right font-semibold", tone(t.points))}>
                           {signed(t.points)}
                         </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </TabsContent>
+
+          <TabsContent value="scalps">
+            <CardContent className="flex flex-col gap-3 px-0 pt-3">
+              <p className="px-6 text-xs text-muted-foreground">
+                A separate strategy, not part of the grid: after{" "}
+                {detail.scalp ? hhmm(detail.scalp.trade_from) : "10:15"}, the first close outside the 09:15-09:29 range
+                {detail.scalp && (
+                  <>
+                    {" "}
+                    ({price(detail.scalp.bottom)} – {price(detail.scalp.top)})
+                  </>
+                )}{" "}
+                buys or sells, with a +{detail.scalp?.take_profit ?? 15} take-profit and −{detail.scalp?.stop ?? 15} stop. No
+                scalp while a grid trade is open.{" "}
+                <Link href="/lab#scalp" className="underline underline-offset-4">
+                  Rules and results in the lab
+                </Link>
+                {detail.scalp && scalps.length > 0 && (
+                  <>
+                    {" "}
+                    · day: <span className={cn("font-semibold", tone(detail.scalp.net_points))}>{signed(detail.scalp.net_points)} pts</span>
+                  </>
+                )}
+              </p>
+              {scalps.length === 0 ? (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>No scalps this day</EmptyTitle>
+                    <EmptyDescription>
+                      {replay.on && replay.frame?.scalpOpen
+                        ? "A scalp is running; it appears here when it exits."
+                        : "No close outside the opening range after the wait, or the grid trade was open at the time."}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <Table className="font-mono text-[13px] tabular-nums">
+                  <TableHeader>
+                    <TableRow>
+                      {["#", "Bet", "Entry", "Take-profit", "Stop", "Exit", "Held", "Result", "Points"].map((h, i) => (
+                        <TableHead key={h} className={cn("font-sans", i === 0 && "pl-6", i === 8 && "pr-6 text-right")}>
+                          {h}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {scalps.map((t, i) => (
+                      <TableRow
+                        key={t.entry_time}
+                        data-state={i === selectedScalp ? "selected" : undefined}
+                        onClick={() => pickScalp(i === selectedScalp ? null : i)}
+                        className="cursor-pointer"
+                      >
+                        <TableCell className="pl-6 text-scalp">S{i + 1}</TableCell>
+                        <SideCell side={t.side} />
+                        <TableCell>
+                          {hhmm(t.entry_time)} <span className="text-muted-foreground">@</span> {price(t.entry_price)}
+                        </TableCell>
+                        <TableCell>{price(t.take_profit)}</TableCell>
+                        <TableCell>{price(t.stop)}</TableCell>
+                        <TableCell>
+                          {hhmm(t.exit_time)} <span className="text-muted-foreground">@</span> {price(t.exit_price)}
+                        </TableCell>
+                        <TableCell>{t.minutes}m</TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={cn("font-sans", SCALP_BADGE[t.outcome].className)}>
+                            {SCALP_BADGE[t.outcome].label}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className={cn("pr-6 text-right font-semibold", tone(t.points))}>{signed(t.points)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -430,6 +549,10 @@ function Legend() {
       <span className={item} title="Fair value gap: dashed = not used, solid = the gap that let an E5 entry through">
         <i className="inline-block h-2.5 w-5 border border-dashed border-up/60 bg-up/15" />
         <i className="-ml-1 inline-block h-2.5 w-5 border border-dashed border-down/60 bg-down/15" /> Fair value gap
+      </span>
+      <span className={item} title="Scalp: a separate strategy on the opening range (SC1-SC5)">
+        <i className="inline-block size-2.5 rotate-45 bg-scalp" /> Scalp
+        <i className="ml-1 inline-block h-2.5 w-5 border-y border-dashed border-scalp bg-scalp/10" /> Scalp range
       </span>
       <span className={item}>
         <i className="inline-flex size-3 items-center justify-center rounded-full border-[1.5px] border-muted-foreground text-[8px] leading-none">

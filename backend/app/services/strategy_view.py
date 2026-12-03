@@ -13,6 +13,7 @@ from app.ml import rulebook as rulebook_module
 from app.ml import scalp as scalp_module
 from app.ml import strategy as strategy_module
 from app.ml.rulebook import RULEBOOK
+from app.ml.scalp import ScalpConfig, opening_range, run_scalp_day
 from app.ml.strategy import (
     DEFAULT_RULESET,
     GRID,
@@ -24,6 +25,7 @@ from app.ml.strategy import (
     DayResult,
     EntryFilters,
     Outcome,
+    Side,
 )
 from app.schemas.strategy import (
     Bar,
@@ -43,6 +45,8 @@ from app.schemas.strategy import (
     RuleOut,
     RuleSetOut,
     ScalpConfigOut,
+    ScalpDayOut,
+    ScalpTradeOut,
     SkipOut,
     StrategyRules,
     TradeOut,
@@ -65,6 +69,8 @@ from app.services.lab import (
     scalp_config_dict,
     score,
 )
+
+SCALP = SCALP_IDS["late-orb"].config.scalp  # the scalp the replay page shows: the lab's recommended one
 
 
 def _epoch(t: pd.Timestamp) -> int:
@@ -114,6 +120,46 @@ def summarize(d: date, res: DayResult | None) -> DaySummary:
         skipped_by_rule=dict(Counter(s.rule for s in skipped)),
         net_points=round(sum(t.points for t in trades), 2),
         win_rate=round(right / (right + wrong), 4) if right + wrong else None,
+    )
+
+
+def sign(side: Side) -> float:
+    return 1.0 if side is Side.UP else -1.0
+
+
+def scalp_day(bars: pd.DataFrame, res: DayResult | None, config: ScalpConfig = SCALP) -> ScalpDayOut | None:
+    """The scalp on this day; its guard (SC5) watches the grid trades in `res`."""
+    rng = opening_range(bars, config)
+    if rng is None:
+        return None
+    trades = [
+        ScalpTradeOut(
+            side=t.side,
+            entry_time=_epoch(t.entry_time),
+            entry_price=round(t.entry_price, 2),
+            take_profit=round(
+                t.entry_price + (config.take_profit if t.side is Side.UP else -config.take_profit), 2
+            ),
+            stop=round(t.entry_price - (config.stop if t.side is Side.UP else -config.stop), 2),
+            exit_time=_epoch(t.exit_time),
+            exit_price=round(t.exit_price, 2),
+            outcome=t.outcome.value,
+            points=t.points,
+            minutes=int((t.exit_time - t.entry_time).total_seconds() // 60),
+        )
+        for t in run_scalp_day(bars, config, res.trades if res else [])
+    ]
+    return ScalpDayOut(
+        top=round(rng.top, 2),
+        bottom=round(rng.bottom, 2),
+        range_start=_epoch(rng.start),
+        range_end=_epoch(rng.end),
+        trade_from=_epoch(rng.start + pd.Timedelta(minutes=config.start)),
+        take_profit=config.take_profit,
+        stop=config.stop,
+        guard=config.guard.value,
+        trades=trades,
+        net_points=round(sum(t.points for t in trades), 2),
     )
 
 
@@ -213,6 +259,7 @@ def day_detail(
         trades=trades,
         skipped=skipped,
         zones=zones,
+        scalp=scalp_day(bars, res),
         prev_date=prev_d,
         next_date=next_d,
     )

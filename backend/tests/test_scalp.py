@@ -76,3 +76,15 @@ def test_lab_replays_scalps_and_combines_them_in_time_order() -> None:
 def test_scalp_presets_have_unique_ids_and_keys() -> None:
     assert len({s.id for s in SCALPS}) == len(SCALPS)
     assert len({s.config.key for s in SCALPS}) == len(SCALPS)
+
+
+def test_scalp_day_reports_the_range_bracket_and_trades() -> None:
+    from app.services.strategy_view import scalp_day
+
+    out = scalp_day(_day([(100, 107, 100, 106), (106, 121.5, 105, 120)]), None)
+    assert out is not None
+    assert (out.top, out.bottom, out.take_profit, out.stop, out.guard) == (105, 95, 15, 15, "flat")
+    assert out.trade_from - out.range_start == 60 * 60
+    (t,) = out.trades
+    assert (t.take_profit, t.stop, t.outcome, t.points, t.minutes) == (121, 91, "target", 15, 1)
+    assert out.net_points == 15

@@ -7,7 +7,7 @@ import type {
 } from "lightweight-charts";
 import type { OpenTrade } from "@/lib/replay";
 import type { Gap } from "@/lib/trend-core/fvg";
-import type { Skip, Trade, Zone } from "@/lib/types";
+import type { ScalpDay, ScalpTrade, Skip, Trade, Zone } from "@/lib/types";
 
 type CanvasRenderingTarget2D = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -23,9 +23,18 @@ export type Palette = {
   up: string;
   down: string;
   eod: string;
+  scalp: string;
 };
 
-export type Layers = { zones: boolean; paths: boolean; labels: boolean; skips: boolean; sr: boolean; fvg: boolean };
+export type Layers = {
+  zones: boolean;
+  paths: boolean;
+  labels: boolean;
+  skips: boolean;
+  sr: boolean;
+  fvg: boolean;
+  scalp: boolean;
+};
 
 export type OverlayState = {
   anchor: number | null;
@@ -42,6 +51,11 @@ export type OverlayState = {
   open?: OpenTrade | null;
   openTimes: [number, number] | null;
   selected: number | null;
+  /** the separate scalp strategy: its opening range and trades (drawn when layers.scalp is on) */
+  scalp: ScalpDay | null;
+  /** replay: a scalp still running at the last closed candle */
+  scalpOpen?: ScalpTrade | null;
+  selectedScalp: number | null;
   layers: Layers;
   colors: Palette;
 };
@@ -154,6 +168,7 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
       const W = mediaSize.width;
 
       if (layers.fvg) this.drawGaps(ctx, gaps, W);
+      if (layers.scalp && this.s.scalp) this.drawScalpRange(ctx, this.s.scalp, W, mediaSize.height);
 
       if (openTimes) {
         const [a, b] = openTimes.map((t) => this.x(t));
@@ -262,7 +277,7 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
   }
 
   private drawFront(target: CanvasRenderingTarget2D) {
-    const { trades, skips, zones, selected, selectedSkip, layers, colors: c } = this.s;
+    const { trades, zones, selected, selectedSkip, layers, colors: c } = this.s;
     const tone = { target: c.up, failed: c.down, eod: c.eod } as const;
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
@@ -391,7 +406,15 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         }
       }
 
-      if (!layers.skips) return;
+      if (layers.skips) this.drawSkips(ctx, placed);
+      if (layers.scalp) this.drawScalps(ctx, mediaSize.width, placed); // on top: a scalp can share a candle with a skip
+    });
+  }
+
+  /** Signals not taken: a hollow ring with a cross, and a dashed measured move. */
+  private drawSkips(ctx: CanvasRenderingContext2D, placed: Rect[]) {
+    const { skips, selected, selectedSkip, layers, colors: c } = this.s;
+    {
       const anySel = selected !== null || selectedSkip !== null;
       skips.forEach((k, i) => {
         const x = this.x(k.time);
@@ -435,7 +458,195 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         }
         ctx.globalAlpha = 1;
       });
+    }
+  }
+
+  /** SC1/SC2: the opening range (solid box over its candles, dashed lines after) and where breakouts start to trade. */
+  private drawScalpRange(
+    ctx: CanvasRenderingContext2D,
+    s: ScalpDay,
+    W: number,
+    H: number,
+  ) {
+    const { colors: c, layers } = this.s;
+    const x0 = this.x(s.range_start);
+    const x1 = this.x(s.range_end);
+    const yT = this.y(s.top);
+    const yB = this.y(s.bottom);
+    if (x0 === null || x1 === null || yT === null || yB === null) return;
+    const half = this.barSpacing() / 2;
+    ctx.fillStyle = c.scalp;
+    ctx.globalAlpha = 0.08;
+    ctx.fillRect(x0 - half, yT, x1 - x0 + 2 * half, yB - yT);
+    ctx.globalAlpha = 0.7;
+    ctx.strokeStyle = c.scalp;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    for (const y of [yT, yB]) {
+      ctx.beginPath();
+      ctx.moveTo(x0 - half, Math.round(y) + 0.5);
+      ctx.lineTo(W, Math.round(y) + 0.5);
+      ctx.stroke();
+    }
+    const xf = this.x(s.trade_from);
+    if (xf !== null) {
+      ctx.globalAlpha = 0.45;
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(xf) + 0.5, 0);
+      ctx.lineTo(Math.round(xf) + 0.5, H);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    if (layers.labels) {
+      ctx.globalAlpha = 0.9;
+      ctx.font = SMALL;
+      ctx.fillStyle = c.scalp;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`SCALP RANGE HIGH ${fmt(s.top)}`, x1 + half + 4, yT - 2);
+      ctx.textBaseline = "top";
+      ctx.fillText(`LOW ${fmt(s.bottom)}`, x1 + half + 4, yB + 2);
+      if (xf !== null) {
+        ctx.textBaseline = "top";
+        ctx.fillText("scalps from here", xf + 4, 4);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** SC3: each scalp as a diamond at its entry, its take-profit and stop lines, and the path to the exit. */
+  private drawScalps(ctx: CanvasRenderingContext2D, W: number, placed: Rect[]) {
+    const {
+      scalp,
+      scalpOpen,
+      selectedScalp,
+      selected,
+      selectedSkip,
+      layers,
+      colors: c,
+    } = this.s;
+    const trades = scalp?.trades ?? [];
+    const anySel =
+      selected !== null || selectedSkip !== null || selectedScalp !== null;
+    const diamond = (x: number, y: number, r: number, fill: string) => {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = c.panel;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    };
+    const bracket = (t: ScalpTrade, xe: number, xEnd: number) => {
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      for (const [p, col] of [
+        [t.take_profit, c.up],
+        [t.stop, c.down],
+      ] as const) {
+        const y = this.y(p);
+        if (y === null) continue;
+        ctx.strokeStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(xe, Math.round(y) + 0.5);
+        ctx.lineTo(xEnd, Math.round(y) + 0.5);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    };
+
+    trades.forEach((t, i) => {
+      const xe = this.x(t.entry_time);
+      const xx = this.x(t.exit_time);
+      const ye = this.y(t.entry_price);
+      const yx = this.y(t.exit_price);
+      if (xe === null || xx === null || ye === null || yx === null) return;
+      const isSel = selectedScalp === i;
+      ctx.globalAlpha = !anySel || isSel ? 1 : 0.22;
+      const col =
+        t.outcome === "target" ? c.up : t.outcome === "stop" ? c.down : c.eod;
+      if (layers.paths) {
+        bracket(t, xe, Math.max(xx, xe + 8));
+        ctx.strokeStyle = c.scalp;
+        ctx.lineWidth = isSel ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(xe, ye);
+        ctx.lineTo(xx, yx);
+        ctx.stroke();
+        ctx.fillStyle = c.panel;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(xx, yx, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      diamond(xe, ye, isSel ? 8 : 6.5, c.scalp);
+      if (layers.labels) {
+        const sign = t.points >= 0 ? "+" : "−";
+        pill(
+          ctx,
+          placed,
+          `S${i + 1} ${t.side === "up" ? "▲" : "▼"} ${sign}${Math.abs(t.points).toFixed(0)}`,
+          xe,
+          ye,
+          t.side === "up" ? 1 : -1,
+          c.fg,
+          c.panel,
+          c.scalp,
+        );
+      }
+      ctx.globalAlpha = 1;
     });
+
+    if (scalpOpen && layers.paths) {
+      const t = scalpOpen;
+      const xe = this.x(t.entry_time);
+      const ye = this.y(t.entry_price);
+      if (xe === null || ye === null) return;
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      for (const [p, col, label] of [
+        [t.take_profit, c.up, "SCALP TP"],
+        [t.stop, c.down, "SCALP STOP"],
+      ] as const) {
+        const y = this.y(p);
+        if (y === null) continue;
+        ctx.strokeStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(xe, Math.round(y) + 0.5);
+        ctx.lineTo(W, Math.round(y) + 0.5);
+        ctx.stroke();
+        if (layers.labels) {
+          ctx.font = `600 ${FONT}`;
+          ctx.fillStyle = col;
+          ctx.textAlign = "right";
+          ctx.textBaseline = "top";
+          ctx.fillText(`${label} ${fmt(p)}`, W - 8, y + 3);
+        }
+      }
+      ctx.setLineDash([]);
+      diamond(xe, ye, 7, c.scalp);
+      if (layers.labels) {
+        pill(
+          ctx,
+          placed,
+          `${t.side === "up" ? "▲" : "▼"} OPEN SCALP`,
+          xe,
+          ye,
+          t.side === "up" ? 1 : -1,
+          c.fg,
+          c.panel,
+          c.scalp,
+        );
+      }
+    }
   }
 
   /** A running trade: target and stop lines run to the right edge so they stay in view. */

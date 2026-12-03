@@ -288,8 +288,8 @@ function ScalpSection({ scalps, combined, presets }: { scalps: LabScalp[]; combi
         </h2>
         <p className="max-w-[75ch] text-sm text-muted-foreground">
           A late opening-range breakout with a fixed ±15 bracket. It uses none of the grid (no starting line, no 50-point
-          levels) and keeps its own book of trades, one scalp at a time, next to the grid. It isn&apos;t shown on the
-          replay page yet.
+          levels) and keeps its own book of trades, one scalp at a time, next to the grid. The replay page draws it on
+          every day (the Scalps layer and tab), and its replay raises scalp alerts.
         </p>
       </div>
 

@@ -9,7 +9,7 @@ import { type Alert, type AlertFilter, collectAlerts } from "./trend-core/alerts
 import { parseConfirm } from "./strategy-url";
 import { levelsFor, RULESETS, runDay } from "./trend-core/strategy";
 import type { Bar as CoreBar, OpenTrade as CoreOpen } from "./trend-core/types";
-import type { Bar, DayDetail, Skip, Trade, Zone } from "./types";
+import type { Bar, DayDetail, ScalpDay, ScalpTrade, Skip, Trade, Zone } from "./types";
 
 const IST = 19_800;
 
@@ -26,6 +26,8 @@ export type ReplayFrame = {
   /** what the chart and tables show: only what was known after `count` candles */
   detail: DayDetail;
   open: OpenTrade | null;
+  /** a scalp still running at the last closed candle */
+  scalpOpen: ScalpTrade | null;
   /** every alert known at this point (web times); the tracker decides which are new */
   alerts: Alert[];
   /** IST wall-clock time of the last closed candle */
@@ -113,9 +115,15 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter)
       ).map((a) => ({ ...a, time: web(a.time) }))
     : [];
 
+  const clock = bars.length ? bars[bars.length - 1].time : null;
+  const sc = scalpAt(full.scalp, clock);
+  alerts.push(...scalpAlerts(sc.day, sc.open));
+  alerts.sort((a, b) => a.time - b.time);
+
   return {
     detail: {
       ...full,
+      scalp: sc.day,
       summary: {
         ...full.summary,
         trades: trades.length,
@@ -136,10 +144,71 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter)
       zones,
     },
     open,
+    scalpOpen: sc.open,
     alerts,
-    clock: bars.length ? bars[bars.length - 1].time : null,
+    clock,
     done,
   };
+}
+
+/**
+ * The scalp as known at `clock`: its range once the range's last candle has closed, the scalps that
+ * have exited, and the one still running. A scalp only looks at candles up to its own, so the
+ * full-day result cut at the clock is what a live run would have shown.
+ */
+function scalpAt(s: ScalpDay | null, clock: number | null): { day: ScalpDay | null; open: ScalpTrade | null } {
+  if (!s || clock === null || clock < s.range_end) return { day: null, open: null };
+  const trades = s.trades.filter((t) => t.exit_time <= clock);
+  const open = s.trades.find((t) => t.entry_time <= clock && t.exit_time > clock) ?? null;
+  const net = Math.round(trades.reduce((a, t) => a + t.points, 0) * 100) / 100;
+  return { day: { ...s, trades, net_points: net }, open };
+}
+
+const NUM = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const SCALP_RESULT = { target: "take-profit hit", stop: "stopped out", eod: "closed at the end of the day" } as const;
+
+function scalpEntry(t: ScalpTrade): Alert {
+  const up = t.side === "up";
+  return {
+    id: `entry:scalp:${t.entry_time}`,
+    kind: "entry",
+    time: t.entry_time,
+    tone: up ? "up" : "down",
+    title: `${up ? "▲ BUY" : "▼ SELL"} scalp · ${NUM.format(t.entry_price)}`,
+    summary: `NIFTY scalp: close ${up ? "above" : "below"} the opening range. ${up ? "Buy" : "Sell"} at ${NUM.format(t.entry_price)}, take-profit ${NUM.format(t.take_profit)}, stop ${NUM.format(t.stop)}.`,
+    details: [
+      ["Entry", NUM.format(t.entry_price)],
+      ["Take-profit", NUM.format(t.take_profit)],
+      ["Stop", NUM.format(t.stop)],
+      ["Strategy", "Scalp (SC1-SC5), separate from the grid"],
+    ],
+    sticky: true,
+  };
+}
+
+function scalpAlerts(s: ScalpDay | null, open: ScalpTrade | null): Alert[] {
+  if (!s) return [];
+  const out: Alert[] = [];
+  for (const t of s.trades) {
+    out.push(scalpEntry(t));
+    const pts = `${t.points >= 0 ? "+" : "−"}${NUM.format(Math.abs(t.points))} pts`;
+    out.push({
+      id: `exit:scalp:${t.entry_time}`,
+      kind: "exit",
+      time: t.exit_time,
+      tone: t.points >= 0 ? "good" : "bad",
+      title: `Scalp ${t.outcome === "eod" ? "closed" : t.outcome === "target" ? "take-profit" : "stop"} · ${pts}`,
+      summary: `NIFTY scalp ${SCALP_RESULT[t.outcome]} at ${NUM.format(t.exit_price)}: ${pts}.`,
+      details: [
+        ["Entry", NUM.format(t.entry_price)],
+        ["Exit", NUM.format(t.exit_price)],
+        ["Result", pts],
+      ],
+      sticky: true,
+    });
+  }
+  if (open) out.push(scalpEntry(open));
+  return out;
 }
 
 function openTrade(t: CoreOpen): OpenTrade {
