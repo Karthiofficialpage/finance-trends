@@ -88,3 +88,24 @@ def test_scalp_day_reports_the_range_bracket_and_trades() -> None:
     (t,) = out.trades
     assert (t.take_profit, t.stop, t.outcome, t.points, t.minutes) == (121, 91, "target", 15, 1)
     assert out.net_points == 15
+
+
+def test_day_detail_uses_the_chosen_scalp() -> None:
+    from datetime import date as date_
+
+    from app.services.strategy_view import day_detail
+
+    times = pd.date_range("2026-11-02 09:15", periods=120, freq="1min")
+    close = [100.0] * 15 + [100.0 + i for i in range(1, 106)]
+    bars = pd.DataFrame(
+        {"open": close, "high": [c + 0.5 for c in close], "low": [c - 0.5 for c in close], "close": close},
+        index=times,
+    )
+    store = BarStore(bars)
+    d = date_(2026, 11, 2)
+    late = day_detail(store, d).scalp
+    early = day_detail(store, d, scalp=ScalpConfig(start=15, take_profit=20.0, stop=10.0)).scalp
+    assert late is not None and early is not None
+    assert (late.take_profit, late.stop) == (15.0, 15.0)
+    assert (early.take_profit, early.stop) == (20.0, 10.0)
+    assert early.trade_from < late.trade_from

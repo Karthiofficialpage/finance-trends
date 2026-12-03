@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.config import get_settings
+from app.ml.scalp import ScalpConfig
 from app.ml.strategy import (
     DEFAULT_RULESET,
     MAX_ENTRY_DISTANCE,
@@ -18,7 +19,7 @@ from app.ml.strategy import (
 )
 from app.schemas.strategy import DayDetail, DaysIndex, LabEvalOut, LabOut, MonthSummary, RuleBookOut
 from app.services.bar_store import BarStore
-from app.services.lab import Lab, LabConfig
+from app.services.lab import SCALP_IDS, Lab, LabConfig
 from app.services.strategy_view import (
     day_detail,
     engine_version,
@@ -116,6 +117,19 @@ def get_filters(
 Filters = Annotated[EntryFilters, Depends(get_filters)]
 
 
+def get_scalp(
+    scalp: Annotated[str, Query(description="Scalp preset id from the lab, e.g. late-orb")] = "late-orb",
+) -> ScalpConfig:
+    if scalp not in SCALP_IDS:
+        raise HTTPException(
+            status_code=422, detail=f"Unknown scalp '{scalp}'. Use one of: {', '.join(SCALP_IDS)}"
+        )
+    return SCALP_IDS[scalp].config.scalp
+
+
+Scalp = Annotated[ScalpConfig, Depends(get_scalp)]
+
+
 @router.get("/rules", response_model=RuleBookOut)
 def get_rules() -> RuleBookOut:
     return rulebook()
@@ -140,10 +154,11 @@ def get_day(
     fvg: Fvg = False,
     fail_wait: FailWait = False,
     filters: Filters = EntryFilters(),  # noqa: B008
+    scalp: Scalp = ScalpConfig(),  # noqa: B008
 ) -> DayDetail:
     if not store.has(day):
         raise HTTPException(status_code=404, detail=f"No trading data for {day}")
-    return day_detail(store, day, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters)
+    return day_detail(store, day, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters, scalp)
 
 
 @router.get("/months/{month}", response_model=MonthSummary)

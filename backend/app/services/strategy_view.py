@@ -174,6 +174,7 @@ def day_detail(
     fvg: bool = False,
     fail_wait: bool = False,
     filters: EntryFilters = NO_FILTERS,
+    scalp: ScalpConfig = SCALP,
 ) -> DayDetail:
     bars = store.bars(d)
     res = _result(store, d, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters)
@@ -261,7 +262,7 @@ def day_detail(
         trades=trades,
         skipped=skipped,
         zones=zones,
-        scalp=scalp_day(bars, res),
+        scalp=scalp_day(bars, res, scalp),
         prev_date=prev_d,
         next_date=next_d,
     )

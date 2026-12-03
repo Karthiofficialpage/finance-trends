@@ -30,7 +30,17 @@ export type StrategyOpts = {
   maxn: number;
   conf: ConfirmMode; // E10 next-candle confirmation
   rearm: boolean; // E11 re-arm after target
+  scalp: ScalpId; // the scalp preset the replay page shows next to the grid
 };
+
+/** The lab's scalp presets (backend `app.services.lab.SCALPS`); the replay page shows one of them. */
+export const SCALP_IDS = ["late-orb", "late-orb-20-10", "late-orb-no-guard", "early-orb"] as const;
+export type ScalpId = (typeof SCALP_IDS)[number];
+export const DEFAULT_SCALP: ScalpId = "late-orb";
+
+/** A scalp id from a URL / cookie value; anything unknown is null. */
+export const parseScalp = (v: unknown): ScalpId | null =>
+  SCALP_IDS.includes(v as ScalpId) ? (v as ScalpId) : null;
 
 export const DEFAULT_OPTS: StrategyOpts = {
   on: true,
@@ -44,6 +54,7 @@ export const DEFAULT_OPTS: StrategyOpts = {
   maxn: 0,
   conf: "off",
   rearm: false,
+  scalp: DEFAULT_SCALP,
 };
 
 /** The E7-E10 part of the options, as the strategy engine takes them. */
@@ -116,9 +127,10 @@ export type OptsParams = {
   maxn?: unknown;
   conf?: unknown;
   rearm?: unknown;
+  scalp?: unknown;
 };
 
-/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>`, `conf=same|follow` and `rearm=on`. */
+/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>`, `conf=same|follow`, `rearm=on` and `scalp=<id>`. */
 export function parseOpts(p: OptsParams): StrategyOpts {
   const [emin, emax] = parseWindow(p.win);
   return {
@@ -133,12 +145,16 @@ export function parseOpts(p: OptsParams): StrategyOpts {
     maxn: clampMaxTrades(num(p.maxn, 0)),
     conf: parseConfirm(p.conf),
     rearm: p.rearm === "on",
+    scalp: parseScalp(p.scalp) ?? DEFAULT_SCALP,
   };
 }
 
-/** True when any option is set in the URL (otherwise the replay page uses the adopted strategy). */
+/**
+ * True when any grid option is set in the URL (otherwise the replay page uses the adopted strategy).
+ * `scalp` is left out: it picks the scalp only, so the adopted grid stays.
+ */
 export const hasOptsParams = (p: OptsParams & { rules?: unknown }) =>
-  Object.values(p).some((v) => v !== undefined);
+  Object.entries(p).some(([k, v]) => k !== "scalp" && v !== undefined);
 
 /** Replay page URL. Only values that differ from the defaults (X5 on at 2 pts, E4 30 min, E5-E9 off) go in the URL. */
 export function strategyHref(day: string | null, ruleset: string, opts: StrategyOpts = DEFAULT_OPTS) {
@@ -155,6 +171,7 @@ export function strategyHref(day: string | null, ruleset: string, opts: Strategy
   if (opts.maxn > 0) q.set("maxn", String(opts.maxn));
   if (opts.conf !== "off") q.set("conf", opts.conf);
   if (opts.rearm) q.set("rearm", "on");
+  if (opts.scalp !== DEFAULT_SCALP) q.set("scalp", opts.scalp);
   return `/strategy?${q}` as const;
 }
 
@@ -211,4 +228,5 @@ export const labOpts = (c: LabConfig): StrategyOpts => ({
   maxn: c.max_trades,
   conf: parseConfirm(c.confirm),
   rearm: c.rearm ?? false,
+  scalp: DEFAULT_SCALP,
 });

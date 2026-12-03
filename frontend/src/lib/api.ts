@@ -132,7 +132,7 @@ export async function getDay(day: string, ruleset: string, opts: StrategyOpts, e
   cacheLife("hours");
   cacheTag(BARS_TAG);
   return get<DayDetail>(
-    `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(opts)}&v=${engine}`,
+    `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(opts)}&scalp=${opts.scalp}&v=${engine}`,
   );
 }
 

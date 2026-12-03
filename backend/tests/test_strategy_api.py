@@ -223,3 +223,9 @@ def test_rules_endpoint_has_the_entry_filters() -> None:
     ids = {r["id"]: r for cat in body["categories"] for r in cat["rules"]}
     for rid in ("E7", "E8", "E9"):
         assert ids[rid]["optional"] is True and ids[rid]["rulesets"] == ["v1", "v2", "v3"]
+
+
+def test_scalp_param(client: TestClient) -> None:
+    for scalp in ("late-orb", "late-orb-20-10", "late-orb-no-guard", "early-orb"):
+        assert client.get(f"/api/v1/strategy/days/2026-11-02?scalp={scalp}").status_code == 200
+    assert client.get("/api/v1/strategy/days/2026-11-02?scalp=nope").status_code == 422
