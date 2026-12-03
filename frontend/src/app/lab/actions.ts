@@ -2,10 +2,10 @@
 
 import { cookies } from "next/headers";
 
-import { ADOPTED_COOKIE, encodeAdopted } from "@/lib/adopted";
+import { ADOPTED_COOKIE, ADOPTED_SCALP_COOKIE, encodeAdopted, encodeAdoptedScalp } from "@/lib/adopted";
 import { evaluateLab, getRuleBook } from "@/lib/api";
 import { createLogger } from "@/lib/logger";
-import type { StrategyOpts } from "@/lib/strategy-url";
+import { parseScalp, type StrategyOpts } from "@/lib/strategy-url";
 import type { LabEvaluation } from "@/lib/types";
 
 const log = createLogger("lab");
@@ -22,9 +22,23 @@ export async function adoptAction(name: string, ruleset: string, opts: StrategyO
   log.info("Adopted strategy", { name, ruleset });
 }
 
-/** Go back to the replay page's built-in defaults. */
+/** Make this scalp the one the replay page shows next to the grid (the adopted grid strategy stays). */
+export async function adoptScalpAction(id: string, name: string): Promise<void> {
+  const scalp = parseScalp(id);
+  if (!scalp) throw new Error(`Unknown scalp ${id}`);
+  (await cookies()).set(ADOPTED_SCALP_COOKIE, encodeAdoptedScalp(scalp, name), {
+    maxAge: 10 * YEAR,
+    sameSite: "lax",
+    path: "/",
+  });
+  log.info("Adopted scalp", { id, name });
+}
+
+/** Go back to the replay page's built-in defaults (grid and scalp). */
 export async function clearAdoptedAction(): Promise<void> {
-  (await cookies()).delete(ADOPTED_COOKIE);
+  const jar = await cookies();
+  jar.delete(ADOPTED_COOKIE);
+  jar.delete(ADOPTED_SCALP_COOKIE);
 }
 
 export type EvaluateOutcome = { ok: true; result: LabEvaluation } | { ok: false; error: string };

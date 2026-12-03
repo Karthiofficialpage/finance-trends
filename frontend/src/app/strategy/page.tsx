@@ -13,9 +13,17 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getAdopted } from "@/lib/adopted";
+import { getAdopted, getAdoptedScalp } from "@/lib/adopted";
 import { getDay, getDays, getMonth, getRuleBook } from "@/lib/api";
-import { type StrategyOpts, hasOptsParams, optsLabel, parseOpts, strategyHref } from "@/lib/strategy-url";
+import {
+  DEFAULT_SCALP,
+  type StrategyOpts,
+  hasOptsParams,
+  optsLabel,
+  parseOpts,
+  parseScalp,
+  strategyHref,
+} from "@/lib/strategy-url";
 import { dayLabel, monthLabel, price, signed, tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DayDetail, DaySummary, MonthSummary, RuleBook, RuleSet } from "@/lib/types";
@@ -51,11 +59,14 @@ export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
 }
 
 async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchParams">) {
-  const { day, rules, x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm } = await searchParams;
+  const { day, rules, x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, scalp } = await searchParams;
   const params = { x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm };
-  // a bare /strategy (or /strategy?day=...) opens with the strategy adopted in the Strategy lab, if any
-  const adopted = hasOptsParams({ ...params, rules }) ? null : await getAdopted();
-  const opts = adopted?.opts ?? parseOpts(params);
+  // a bare /strategy (or /strategy?day=... / ?scalp=...) opens with the strategy adopted in the Strategy lab, if any
+  const [adoptedGrid, adoptedScalp] = await Promise.all([getAdopted(), getAdoptedScalp()]);
+  const adopted = hasOptsParams({ ...params, rules }) ? null : adoptedGrid;
+  // the scalp: the URL's, else the adopted one, else the recommended one
+  const scalpId = parseScalp(scalp) ?? adoptedScalp?.id ?? DEFAULT_SCALP;
+  const opts: StrategyOpts = { ...(adopted?.opts ?? parseOpts(params)), scalp: scalpId };
   let index, book: RuleBook;
   try {
     [index, book] = await Promise.all([getDays(), getRuleBook()]);
@@ -120,9 +131,18 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
           e10Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E10")}
           e11Rule={book.categories.flatMap((c) => c.rules).find((r) => r.id === "E11")}
         />
-        {adopted && (
+        {(adopted || adoptedScalp?.id === scalpId) && (
           <p className="text-sm text-muted-foreground">
-            Showing your adopted strategy, <span className="font-medium text-foreground">{adopted.name}</span>.{" "}
+            {adopted && (
+              <>
+                Showing your adopted strategy, <span className="font-medium text-foreground">{adopted.name}</span>.{" "}
+              </>
+            )}
+            {adoptedScalp?.id === scalpId && (
+              <>
+                Scalp: <span className="font-medium text-foreground">{adoptedScalp.name}</span> (adopted).{" "}
+              </>
+            )}
             <Link href="/lab" className="underline underline-offset-4 hover:text-foreground">
               Change it in the Strategy lab
             </Link>

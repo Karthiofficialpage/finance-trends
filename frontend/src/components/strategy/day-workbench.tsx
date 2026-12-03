@@ -372,8 +372,12 @@ export function DayWorkbench({ detail: full }: { detail: DayDetail }) {
                     ({price(detail.scalp.bottom)} – {price(detail.scalp.top)})
                   </>
                 )}{" "}
-                buys or sells, with a +{detail.scalp?.take_profit ?? 15} take-profit and −{detail.scalp?.stop ?? 15} stop. No
-                scalp while a grid trade is open.{" "}
+                buys or sells, with a +{detail.scalp?.take_profit ?? 15} take-profit and −{detail.scalp?.stop ?? 15} stop.{" "}
+                {detail.scalp?.guard === "none"
+                  ? "It ignores the grid."
+                  : detail.scalp?.guard === "same"
+                    ? "While a grid trade is open, only scalps in its direction."
+                    : "No scalp while a grid trade is open."}{" "}
                 <Link href="/lab#scalp" className="underline underline-offset-4">
                   Rules and results in the lab
                 </Link>

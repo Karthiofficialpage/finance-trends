@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { AdoptButton, ResetAdoptedButton } from "@/components/lab/adopt-button";
+import { AdoptButton, AdoptScalpButton, ResetAdoptedButton } from "@/components/lab/adopt-button";
 import { LabBuilder } from "@/components/lab/builder";
 import { EquitySpark } from "@/components/lab/equity-spark";
 import { MetricGrid } from "@/components/lab/metric-grid";
@@ -13,10 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getAdopted } from "@/lib/adopted";
+import { getAdopted, getAdoptedScalp } from "@/lib/adopted";
 import { getLab, getRuleBook } from "@/lib/api";
 import { dayLabel, signed, tone } from "@/lib/format";
-import { labOpts, optsLabel, strategyHref } from "@/lib/strategy-url";
+import { DEFAULT_SCALP, labOpts, optsLabel, strategyHref } from "@/lib/strategy-url";
 import { cn } from "@/lib/utils";
 import type { LabCombined, LabPreset, LabResults, LabScalp, LabTag } from "@/lib/types";
 
@@ -74,7 +74,7 @@ async function Lab({ searchParams }: Pick<PageProps<"/lab">, "searchParams">) {
       </Alert>
     );
   }
-  const adopted = await getAdopted();
+  const [adopted, adoptedScalp] = await Promise.all([getAdopted(), getAdoptedScalp()]);
   const presets = lab.presets;
   const best = presets.find((p) => p.tag === "recommended") ?? presets[0];
   const isAdopted = (p: LabPreset) => adopted?.name === p.name;
@@ -113,16 +113,19 @@ async function Lab({ searchParams }: Pick<PageProps<"/lab">, "searchParams">) {
         </p>
       </div>
 
-      <Card className={cn(adopted && "border-primary/40")}>
+      <Card className={cn((adopted || adoptedScalp) && "border-primary/40")}>
         <CardHeader>
           <CardTitle>{adopted ? `Adopted: ${adopted.name}` : "No strategy adopted yet"}</CardTitle>
           <CardDescription>
             {adopted
               ? `The replay page opens with ${adopted.ruleset}${optsLabel(adopted.opts) ? ` + ${optsLabel(adopted.opts)}` : ""}. Links that carry their own rules still show those.`
-              : "The replay page uses its defaults (v1, X5 ±2, E4 30 min). Adopt a strategy below to change that."}
+              : "The replay page uses its defaults (v1, X5 ±2, E4 30 min). Adopt a strategy below to change that."}{" "}
+            {adoptedScalp
+              ? `Scalp: ${adoptedScalp.name} (adopted).`
+              : "Scalp: the recommended one, until you adopt another below."}
           </CardDescription>
         </CardHeader>
-        {adopted && (
+        {(adopted || adoptedScalp) && (
           <CardFooter className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" asChild>
               <Link href="/strategy">
@@ -142,7 +145,7 @@ async function Lab({ searchParams }: Pick<PageProps<"/lab">, "searchParams">) {
 
       <Compare presets={presets} adoptedName={adopted?.name ?? null} />
 
-      <ScalpSection scalps={lab.scalps} combined={lab.combined} presets={presets} />
+      <ScalpSection scalps={lab.scalps} combined={lab.combined} presets={presets} adoptedScalp={adoptedScalp?.id ?? null} />
 
       <LabBuilder
         rulesets={book.rulesets}
@@ -265,7 +268,17 @@ const GUARD: Record<LabScalp["config"]["guard"], string> = {
 
 const hhmm = (minutes: number) => `${String(9 + Math.floor((15 + minutes) / 60)).padStart(2, "0")}:${String((15 + minutes) % 60).padStart(2, "0")}`;
 
-function ScalpSection({ scalps, combined, presets }: { scalps: LabScalp[]; combined: LabCombined; presets: LabPreset[] }) {
+function ScalpSection({
+  scalps,
+  combined,
+  presets,
+  adoptedScalp,
+}: {
+  scalps: LabScalp[];
+  combined: LabCombined;
+  presets: LabPreset[];
+  adoptedScalp: string | null;
+}) {
   const main = scalps.find((s) => s.id === combined.scalp) ?? scalps[0];
   const grid = presets.find((p) => p.id === combined.grid);
   const c = main.config;
@@ -336,22 +349,25 @@ function ScalpSection({ scalps, combined, presets }: { scalps: LabScalp[]; combi
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {scalps.map((s) => (
-          <ScalpCard key={s.id} scalp={s} />
+          <ScalpCard key={s.id} scalp={s} adopted={s.id === adoptedScalp} inReplay={s.id === (adoptedScalp ?? DEFAULT_SCALP)} />
         ))}
       </div>
     </section>
   );
 }
 
-function ScalpCard({ scalp: s }: { scalp: LabScalp }) {
+function ScalpCard({ scalp: s, adopted, inReplay }: { scalp: LabScalp; adopted: boolean; inReplay: boolean }) {
   const tag = TAG[s.tag];
   const c = s.config;
   return (
-    <Card className={cn(s.tag === "recommended" && "border-up/40")}>
+    <Card className={cn(s.tag === "recommended" && "border-up/40", adopted && "ring-2 ring-primary/40")}>
       <CardHeader>
-        <Badge variant="outline" className={cn("w-fit", tag.className)}>
-          {s.tag === "caution" ? "Loses money" : tag.label}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className={tag.className}>
+            {s.tag === "caution" ? "Loses money" : tag.label}
+          </Badge>
+          {adopted ? <Badge>Adopted</Badge> : inReplay && <Badge variant="secondary">In replay</Badge>}
+        </div>
         <CardTitle className="text-base">{s.name}</CardTitle>
         <CardDescription>{s.summary}</CardDescription>
         <p className="font-mono text-xs text-muted-foreground">
@@ -362,6 +378,15 @@ function ScalpCard({ scalp: s }: { scalp: LabScalp }) {
         <MetricGrid m={s.metrics} />
         <EquitySpark equity={s.metrics.equity} />
       </CardContent>
+      <CardFooter className="mt-auto flex flex-wrap gap-2">
+        <AdoptScalpButton id={s.id} name={s.name} adopted={adopted} />
+        <Button size="sm" variant="outline" asChild>
+          {/* no rules in the link: the replay keeps the adopted grid strategy and swaps only the scalp */}
+          <Link href={`/strategy?scalp=${s.id}`}>
+            Open in replay <ArrowRightIcon />
+          </Link>
+        </Button>
+      </CardFooter>
     </Card>
   );
 }
