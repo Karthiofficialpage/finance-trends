@@ -14,7 +14,7 @@ import hashlib
 import threading
 import weakref
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import ClassVar
@@ -119,6 +119,40 @@ PRESETS: tuple[Preset, ...] = (
         "v1 with only the fair value gap filter (E5).",
         "alternative",
         LabConfig(fvg=True),
+    ),
+    Preset(
+        "e10-same",
+        "Next candle, same color",
+        "v1 with E10 in 'same' mode: a breakout is entered on the next candle's close only if that candle "
+        "has the signal's color. A third fewer trades and the win rate up about 7 points (59% in 2026), but "
+        "still short of break-even after costs.",
+        "alternative",
+        LabConfig(filters=EntryFilters(confirm="same")),
+    ),
+    Preset(
+        "e10-follow",
+        "Next candle, follow its color",
+        "v1 with E10 in 'follow' mode: enter the way the next candle went; when it turns against the signal, "
+        "bet back to the broken level. More trades and a few points more win rate, but small reversal wins "
+        "do not cover the losses.",
+        "caution",
+        LabConfig(filters=EntryFilters(confirm="follow")),
+    ),
+    Preset(
+        "trend-same",
+        "Trend + next candle",
+        "E7 trend with the day plus E10 'same': the best points per trade of the E10 options without a "
+        "daily limit, at about 4 trades a day.",
+        "alternative",
+        LabConfig(filters=EntryFilters(trend=True, confirm="same")),
+    ),
+    Preset(
+        "one-a-day-same",
+        "One a day + next candle",
+        "The recommended one-a-day filters, then E10 'same' on top: the win rate rises to about 59%, with "
+        "fewer trades and a bit less per trade; weaker than one-a-day alone in 2025-2026.",
+        "alternative",
+        LabConfig(watch=90, fvg=True, filters=replace(REC_FILTERS, confirm="same")),
     ),
     Preset(
         "close-target",
