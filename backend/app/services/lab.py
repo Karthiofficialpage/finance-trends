@@ -67,7 +67,7 @@ class LabConfig:
         f = c.filters
         return (
             f"{c.ruleset}|x5={c.tolerance}:{c.near_miss:g}|watch={c.watch}|fvg={c.fvg}|fw={c.fail_wait}"
-            f"|trend={f.trend}|win={f.entry_min}-{f.entry_max}|max={f.max_trades}|confirm={f.confirm}"
+            f"|trend={f.trend}|win={f.entry_min}-{f.entry_max}|max={f.max_trades}|confirm={f.confirm}|rearm={f.rearm}"
         )
 
 
@@ -133,8 +133,8 @@ PRESETS: tuple[Preset, ...] = (
         "e10-follow",
         "Next candle, follow its color",
         "v1 with E10 in 'follow' mode: enter the way the next candle went; when it turns against the signal, "
-        "bet back to the broken level. More trades and a few points more win rate, but small reversal wins "
-        "do not cover the losses.",
+        "bet back to the broken level, stopped only past the next 50-pt level. Wins about 62% of trades (65% "
+        "in 2026), but the small reversal wins do not cover the bigger losses.",
         "caution",
         LabConfig(filters=EntryFilters(confirm="follow")),
     ),
@@ -153,6 +153,15 @@ PRESETS: tuple[Preset, ...] = (
         "fewer trades and a bit less per trade; weaker than one-a-day alone in 2025-2026.",
         "alternative",
         LabConfig(watch=90, fvg=True, filters=replace(REC_FILTERS, confirm="same")),
+    ),
+    Preset(
+        "follow-rearm",
+        "Follow + re-arm, ±3 target",
+        "The Dec 2 replay view: v1, E4 30 min, E10 follow (reversals stopped only past the next level), E11 "
+        "re-arm after target, X5 at 3 pts. Wins 55-65% of trades every year, but the losses are bigger than "
+        "the wins: after costs it is down in all 12 years (-0.7 pts a trade in 2026).",
+        "caution",
+        LabConfig(near_miss=3.0, filters=EntryFilters(confirm="follow", rearm=True)),
     ),
     Preset(
         "close-target",
@@ -279,6 +288,7 @@ def replay(store: BarStore, config: LabConfig) -> Trades:
             f.entry_max,
             f.max_trades,
             f.confirm,
+            f.rearm,
         )
         if res is None:
             continue
@@ -311,6 +321,7 @@ def replay_scalp(store: BarStore, config: LabScalpConfig) -> Trades:
                 f.entry_max,
                 f.max_trades,
                 f.confirm,
+                f.rearm,
             )
             grid_trades = res.trades if res is not None else []
         for t in run_scalp_day(bars, config.scalp, grid_trades):

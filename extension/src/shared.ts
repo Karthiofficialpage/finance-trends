@@ -42,6 +42,7 @@ export type Settings = {
   entryMin: number | null; // E8: entry window, pts past the level (null = no bound)
   entryMax: number | null;
   maxTrades: number; // E9: entries a day, 0 = no limit
+  rearm: boolean; // E11: after a target, wait for price to touch the level again, off by default
   confirm: ConfirmMode; // E10: decide a grid entry on the next candle ("same" / "follow"), off by default
   layers: Layers;
   panel: boolean;
@@ -60,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   entryMin: null,
   entryMax: null,
   maxTrades: 0,
+  rearm: false,
   confirm: "off",
   layers: { levels: true, trades: true, skips: true, zones: true, fvg: false, labels: true },
   panel: true,
@@ -106,9 +108,9 @@ export function parseWindow(v: string): [number | null, number | null] {
 }
 
 type SuffixOpts = Pick<Settings, "targetTolerance" | "nearMiss" | "openingWatch"> &
-  Partial<Pick<Settings, "fairValueGap" | "failWait" | "trend" | "entryMin" | "entryMax" | "maxTrades" | "confirm">>;
+  Partial<Pick<Settings, "fairValueGap" | "failWait" | "trend" | "entryMin" | "entryMax" | "maxTrades" | "confirm" | "rearm">>;
 
-/** Short rule-set suffix for X5 and E4-E10, e.g. " + X5 ±2 + E4 30 min + E10 follow" (each left out when switched off). */
+/** Short rule-set suffix for X5 and E4-E11, e.g. " + X5 ±2 + E4 30 min + E10 follow" (each left out when switched off). */
 export const optsSuffix = (s: SuffixOpts) =>
   (s.targetTolerance ? ` + X5 ±${s.nearMiss}` : "") +
   (s.openingWatch > 0 ? ` + E4 ${s.openingWatch} min` : "") +
@@ -119,7 +121,8 @@ export const optsSuffix = (s: SuffixOpts) =>
     ? ` + E8 ${s.entryMin ?? ""}-${s.entryMax ?? ""}`
     : "") +
   (s.maxTrades ? ` + E9 ${s.maxTrades}/day` : "") +
-  (s.confirm && s.confirm !== "off" ? ` + E10 ${s.confirm}` : "");
+  (s.confirm && s.confirm !== "off" ? ` + E10 ${s.confirm}` : "") +
+  (s.rearm ? " + E11 re-arm" : "");
 
 export function normalizeSettings(raw: unknown): Settings {
   const s = (raw ?? {}) as Partial<Settings>;
@@ -141,6 +144,7 @@ export function normalizeSettings(raw: unknown): Settings {
       return lo !== null && hi !== null && lo > hi ? { entryMin: null, entryMax: null } : { entryMin: lo, entryMax: hi };
     })(),
     maxTrades: clampMaxTrades(s.maxTrades),
+    rearm: typeof s.rearm === "boolean" ? s.rearm : DEFAULT_SETTINGS.rearm,
     confirm: CONFIRM_MODES.includes(s.confirm as ConfirmMode) ? (s.confirm as ConfirmMode) : DEFAULT_SETTINGS.confirm,
     layers,
     panel: typeof s.panel === "boolean" ? s.panel : DEFAULT_SETTINGS.panel,

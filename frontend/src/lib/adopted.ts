@@ -34,6 +34,7 @@ export function decodeAdopted(value: string | undefined): Adopted | null {
       win: get("win"),
       maxn: get("maxn"),
       conf: get("conf"),
+      rearm: get("rearm"),
     });
     return { name, ruleset, opts };
   } catch {

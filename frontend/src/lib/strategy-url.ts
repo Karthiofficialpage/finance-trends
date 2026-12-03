@@ -29,6 +29,7 @@ export type StrategyOpts = {
   emax: number | null;
   maxn: number;
   conf: ConfirmMode; // E10 next-candle confirmation
+  rearm: boolean; // E11 re-arm after target
 };
 
 export const DEFAULT_OPTS: StrategyOpts = {
@@ -42,6 +43,7 @@ export const DEFAULT_OPTS: StrategyOpts = {
   emax: null,
   maxn: 0,
   conf: "off",
+  rearm: false,
 };
 
 /** The E7-E10 part of the options, as the strategy engine takes them. */
@@ -51,6 +53,7 @@ export const filtersOf = (o: StrategyOpts): EntryFilters => ({
   entryMax: o.emax,
   maxTrades: o.maxn,
   confirm: o.conf,
+  rearm: o.rearm,
 });
 
 /** E10 choices for the pickers: [mode, label]. */
@@ -112,9 +115,10 @@ export type OptsParams = {
   win?: unknown;
   maxn?: unknown;
   conf?: unknown;
+  rearm?: unknown;
 };
 
-/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>` and `conf=same|follow`. */
+/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>`, `conf=same|follow` and `rearm=on`. */
 export function parseOpts(p: OptsParams): StrategyOpts {
   const [emin, emax] = parseWindow(p.win);
   return {
@@ -128,6 +132,7 @@ export function parseOpts(p: OptsParams): StrategyOpts {
     emax,
     maxn: clampMaxTrades(num(p.maxn, 0)),
     conf: parseConfirm(p.conf),
+    rearm: p.rearm === "on",
   };
 }
 
@@ -149,6 +154,7 @@ export function strategyHref(day: string | null, ruleset: string, opts: Strategy
   if (windowParam(opts)) q.set("win", windowParam(opts));
   if (opts.maxn > 0) q.set("maxn", String(opts.maxn));
   if (opts.conf !== "off") q.set("conf", opts.conf);
+  if (opts.rearm) q.set("rearm", "on");
   return `/strategy?${q}` as const;
 }
 
@@ -183,9 +189,12 @@ export const maxTradesLabel = (n: StrategyOpts) => (n.maxn > 0 ? `E9 ${n.maxn}/d
 /** Short label, "E10 same" / "E10 follow" (or "" when switched off). */
 export const confirmLabel = (n: StrategyOpts) => (n.conf !== "off" ? `E10 ${n.conf}` : "");
 
+/** Short label, "E11 re-arm" (or "" when switched off). */
+export const rearmLabel = (n: StrategyOpts) => (n.rearm ? "E11 re-arm" : "");
+
 /** Every active option's short label, e.g. "X5 ±2 + E4 30 min + E7 trend". */
 export const optsLabel = (n: StrategyOpts) =>
-  [nearMissLabel(n), watchLabel(n), fvgLabel(n), failWaitLabel(n), trendLabel(n), windowLabel(n), maxTradesLabel(n), confirmLabel(n)]
+  [nearMissLabel(n), watchLabel(n), fvgLabel(n), failWaitLabel(n), trendLabel(n), windowLabel(n), maxTradesLabel(n), confirmLabel(n), rearmLabel(n)]
     .filter(Boolean)
     .join(" + ");
 
@@ -201,4 +210,5 @@ export const labOpts = (c: LabConfig): StrategyOpts => ({
   emax: c.entry_max,
   maxn: c.max_trades,
   conf: parseConfirm(c.confirm),
+  rearm: c.rearm ?? false,
 });

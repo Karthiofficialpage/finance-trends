@@ -79,6 +79,7 @@ class BarStore:
         entry_max: float | None = None,
         max_trades: int = 0,
         confirm: str = "off",
+        rearm: bool = False,
     ) -> DayResult | None:
         # X5 off ignores the distance, so share one cache entry for every off request
         return self._result(
@@ -94,6 +95,7 @@ class BarStore:
             None if entry_max is None else float(entry_max),
             int(max_trades),
             str(confirm),
+            bool(rearm),
         )
 
     def _compute(
@@ -110,6 +112,7 @@ class BarStore:
         entry_max: float | None,
         max_trades: int,
         confirm: str,
+        rearm: bool,
     ) -> DayResult | None:
         return run_day(
             self.bars(d),
@@ -124,4 +127,5 @@ class BarStore:
             entry_max,
             max_trades,
             confirm,
+            rearm,
         )
