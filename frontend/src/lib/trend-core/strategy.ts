@@ -33,15 +33,23 @@ export const MAX_TRADES_PER_DAY = 20;
 export type ConfirmMode = "off" | "same" | "follow";
 export const CONFIRM_MODES: readonly ConfirmMode[] = ["off", "same", "follow"];
 
-/** The optional E7-E10 entry filters, all off by default (see `runDay`). */
+/** The optional E7-E11 entry filters, all off by default (see `runDay`). */
 export type EntryFilters = {
   trend: boolean; // E7: grid entries only in the direction of price vs the day's first open
   entryMin: number | null; // E8: entry window, pts past the level (null = no bound)
   entryMax: number | null;
   maxTrades: number; // E9: entries a day, 0 = no limit
   confirm?: ConfirmMode; // E10 (missing = off)
+  rearm?: boolean; // E11: after a target, wait for price to touch the level again (missing = off)
 };
-export const NO_FILTERS: EntryFilters = { trend: false, entryMin: null, entryMax: null, maxTrades: 0, confirm: "off" };
+export const NO_FILTERS: EntryFilters = {
+  trend: false,
+  entryMin: null,
+  entryMax: null,
+  maxTrades: 0,
+  confirm: "off",
+  rearm: false,
+};
 
 /** E5: the direction of the fair value gap the 3 candles j-2..j leave, if any. */
 export function fairValueGap(h: number[], lo: number[], j: number): Side | null {
@@ -141,12 +149,12 @@ type Open = { side: Side; level: number; target: number; entryI: number; rule: T
 
 /**
  * E10 follow: the next candle went against the signal, so bet its way, back to the broken level.
- * Wrong if a candle closes beyond the signal candle's low (UP) / high (DOWN). Null when the confirming
- * candle already closed at the target or beyond that line.
+ * Wrong if a candle closes past the next 50-pt level the other way (UP: below level - 50, DOWN: above
+ * level + 50). Null when the confirming candle already closed at the target or beyond that line.
  */
-function flip(pSide: Side, pLevel: number, pI: number, i: number, h: number[], lo: number[], c: number[]): Open | null {
+function flip(pSide: Side, pLevel: number, i: number, c: number[]): Open | null {
   const up = pSide === "down";
-  const stop = up ? lo[pI] : h[pI];
+  const stop = up ? pLevel - GRID : pLevel + GRID;
   if (up ? c[i] >= pLevel || c[i] < stop : c[i] <= pLevel || c[i] > stop) return null;
   return { side: up ? "up" : "down", level: stop, target: pLevel, entryI: i, rule: "E10" };
 }
@@ -196,6 +204,8 @@ export function runDay(
   const maxTrades = Math.trunc(filters.maxTrades);
   let entered = 0; // E9: entries so far today
   const confirm = filters.confirm ?? "off"; // E10
+  const rearm = filters.rearm ?? false; // E11
+  const spent = new Map<string, [Side, number, number]>(); // E11: won E1 trades' (side, level) -> exit candle
   let pending: [Side, number, number] | null = null; // E10: (side, level, trigger candle) to decide
 
   const closeTrade = (t: Open, j: number, px: number, outcome: Trade["outcome"]) => {
@@ -215,6 +225,10 @@ export function runDay(
     skipped.push({ side, level, time: times[i], price: c[i], rule, reason });
 
   for (let i = 2; i < n; i++) {
+    for (const [key, [sd, lv, j0]] of spent) {
+      // E11: price is back at the level -> its line is live again
+      if (j0 < i && (sd === "down" ? h[i] >= lv : lo[i] <= lv)) spent.delete(key);
+    }
     if (retouch !== null && (lo[i] <= retouch[0] + tol || h[i] >= retouch[1] - tol)) retouch = null; // E6 released
     let exited = false;
     if (cur !== null) {
@@ -224,6 +238,7 @@ export function runDay(
       const failed = cur.side === "down" ? c[i] > cur.level : c[i] < cur.level;
       if (hit) {
         closeTrade(cur, i, reached, "target"); // X1/X5 (and X4: target wins a same-candle tie)
+        if (rearm && cur.rule === "E1") spent.set(`${cur.side}|${cur.level}`, [cur.side, cur.level, i]); // E11
         cur = null;
         exited = true;
       } else if (failed) {
@@ -272,7 +287,7 @@ export function runDay(
             const past = nside === "down" ? c[i] <= tgt : c[i] >= tgt;
             cur = past ? null : { side: nside, level: pLevel, target: tgt, entryI: i, rule: "E1" };
           } else {
-            cur = flip(pSide, pLevel, pI, i, h, lo, c);
+            cur = flip(pSide, pLevel, i, c);
           }
           if (cur !== null) {
             entered++;
@@ -348,6 +363,13 @@ export function runDay(
         "R3",
         `${what} zone ${fmt(blocker.bottom)}-${fmt(blocker.top)} has 2 occurrences, waiting for the 3rd`,
       );
+      continue;
+    }
+
+    if (spent.has(`${side}|${level}`)) {
+      // E11
+      const dir = side === "up" ? "UP" : "DOWN";
+      skip(side, level, i, "E11", `${dir} on ${fmt(level)} already reached its target; waiting for price to touch ${fmt(level)} again`);
       continue;
     }
 

@@ -49,7 +49,7 @@ describe("E4 opening watch setting", () => {
 describe("E7-E10 entry settings", () => {
   it("are off for old saved settings", () => {
     const s = normalizeSettings({ targetTolerance: true });
-    expect([s.trend, s.entryMin, s.entryMax, s.maxTrades, s.confirm]).toEqual([false, null, null, 0, "off"]);
+    expect([s.trend, s.entryMin, s.entryMax, s.maxTrades, s.confirm, s.rearm]).toEqual([false, null, null, 0, "off", false]);
   });
   it("clamp and validate saved values", () => {
     expect(normalizeSettings({ entryMin: 17, entryMax: 25, maxTrades: 99, confirm: "follow" })).toMatchObject({
@@ -69,7 +69,7 @@ describe("E7-E10 entry settings", () => {
   });
   it("label the rule set", () => {
     expect(
-      optsSuffix({ targetTolerance: false, nearMiss: 2, openingWatch: 0, trend: true, entryMin: 17, entryMax: 25, maxTrades: 1, confirm: "same" }),
-    ).toBe(" + E7 trend + E8 17-25 + E9 1/day + E10 same");
+      optsSuffix({ targetTolerance: false, nearMiss: 2, openingWatch: 0, trend: true, entryMin: 17, entryMax: 25, maxTrades: 1, confirm: "same", rearm: true }),
+    ).toBe(" + E7 trend + E8 17-25 + E9 1/day + E10 same + E11 re-arm");
   });
 });

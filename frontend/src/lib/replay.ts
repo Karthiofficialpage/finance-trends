@@ -53,6 +53,7 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter)
           entryMax: full.rules.entry_max,
           maxTrades: full.rules.max_trades,
           confirm: parseConfirm(full.rules.confirm),
+          rearm: full.rules.rearm ?? false,
         }) : null;
   const doji = n >= 2 && full.anchor === null;
 

@@ -81,6 +81,7 @@ class StrategyRules(BaseModel):
     entry_max: float | None = None
     max_trades: int = 0  # E9: entries a day, 0 = no limit
     confirm: str = "off"  # E10: next-candle confirmation, "off", "same" or "follow"
+    rearm: bool = False  # E11: re-arm a level only after price touches it again
 
 
 class RuleSetOut(BaseModel):
@@ -157,6 +158,7 @@ class MonthSummary(BaseModel):
     entry_max: float | None = None
     max_trades: int = 0  # E9
     confirm: str = "off"  # E10
+    rearm: bool = False  # E11
     month: str
     days: list[DaySummary]
     trades: int
@@ -203,6 +205,7 @@ class LabConfigOut(BaseModel):
     entry_max: float | None
     max_trades: int
     confirm: str = "off"
+    rearm: bool = False
 
 
 class EquityPoint(BaseModel):

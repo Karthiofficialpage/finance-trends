@@ -124,7 +124,14 @@ function bindToggles() {
   confirm.addEventListener("change", () =>
     void save(normalizeSettings({ ...settings, confirm: confirm.value })).then(() => (renderE10(), refreshStatus())),
   );
-  for (const id of ["x5", "e4", "e5", "e6", "e7", "e8", "e9", "e10"]) {
+  const rearm = $<HTMLInputElement>("#rearm");
+  const renderE11 = () => {
+    rearm.checked = settings.rearm;
+    $("#e11-state").textContent = settings.rearm ? "On" : "Off";
+  };
+  renderE11();
+  rearm.addEventListener("change", () => void save({ rearm: rearm.checked }).then(() => (renderE11(), refreshStatus())));
+  for (const id of ["x5", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11"]) {
     const infoToggle = $<HTMLButtonElement>(`#${id}-info-toggle`);
     infoToggle.addEventListener("click", () => {
       const open = infoToggle.getAttribute("aria-expanded") !== "true";

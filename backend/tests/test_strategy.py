@@ -433,16 +433,48 @@ def test_e10_follow_bets_back_to_the_broken_level() -> None:
     res = run_day(_day([*E10_HEAD, (74, 78, 73, 77), (77, 88.5, 76, 85)]), confirm="follow")
     assert res is not None
     (t,) = res.trades
-    # UP from 77 back to level 90; wrong below the trigger candle's low 73. X5: 88.5 is within 2 pts
-    assert (t.rule, t.side, t.level, t.target, t.entry_price) == ("E10", Side.UP, 73, 90, 77)
+    # UP from 77 back to level 90; wrong only below the next level 40. X5: 88.5 is within 2 pts
+    assert (t.rule, t.side, t.level, t.target, t.entry_price) == ("E10", Side.UP, 40, 90, 77)
     assert (t.outcome, t.exit_price) == (Outcome.TARGET, 88.5)
 
 
-def test_e10_follow_flip_fails_below_the_trigger_low() -> None:
-    res = run_day(_day([*E10_HEAD, (74, 78, 73, 77), (77, 77, 70, 72)]), confirm="follow")
+def test_e10_follow_flip_survives_a_dip_below_the_trigger_low() -> None:
+    # closes 72 and 70 go below the trigger candle's low 73 but stay above level 40; 89 then reaches 90 - 2
+    rows = [*E10_HEAD, (74, 78, 73, 77), (77, 77, 70, 72), (72, 72, 69, 70), (70, 89, 70, 86)]
+    res = run_day(_day(rows), confirm="follow")
     assert res is not None
     (t,) = res.trades
-    assert (t.side, t.outcome, t.points) == (Side.UP, Outcome.FAILED, -5)
+    assert (t.side, t.outcome, t.exit_price) == (Side.UP, Outcome.TARGET, 89)
+
+
+def test_e10_follow_flip_fails_below_the_next_level() -> None:
+    res = run_day(_day([*E10_HEAD, (74, 78, 73, 77), (77, 77, 38, 39)]), confirm="follow")
+    assert res is not None
+    (t,) = res.trades
+    assert (t.side, t.outcome, t.points) == (Side.UP, Outcome.FAILED, -38)
+
+
+# --- E11: re-arm after target -----------------------------------------------------------------
+# DOWN on level 90 hits target 40 at 09:18; red candles climb back (no UP signal) to 78 without touching
+# 90, then a red close at 74 crosses 75 again: a second DOWN signal on the same level
+REARM_HEAD = [*E10_HEAD, (74, 74, 39, 45), (70, 72, 60, 66), (82, 82, 76, 78), (78, 80, 73, 74)]
+
+
+def test_e11_skips_the_same_line_until_the_level_is_touched() -> None:
+    off = run_day(_day(REARM_HEAD))
+    assert off is not None and len(off.trades) == 2
+    res = run_day(_day(REARM_HEAD), rearm=True)
+    assert res is not None and len(res.trades) == 1
+    (s,) = res.skipped
+    assert (s.rule, s.side, s.level) == ("E11", Side.DOWN, 90)
+    assert s.reason == "DOWN on 90.00 already reached its target; waiting for price to touch 90.00 again"
+
+
+def test_e11_re_arms_once_price_touches_the_level() -> None:
+    # the 09:20 high 91 touches 90, so the 09:21 signal is allowed
+    rows = [*E10_HEAD, (74, 74, 39, 45), (70, 72, 60, 66), (82, 91, 76, 78), (78, 80, 73, 74)]
+    res = run_day(_day(rows), rearm=True)
+    assert res is not None and len(res.trades) == 2 and res.skipped == []
 
 
 def test_e10_doji_skips_the_signal() -> None:

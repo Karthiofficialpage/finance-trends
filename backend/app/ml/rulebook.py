@@ -187,12 +187,24 @@ RULEBOOK: tuple[Category, ...] = (
                 "A grid entry (E1) is not taken on the trigger candle: the next candle decides, and the entry is at "
                 "its close. Same: enter only if its color agrees with the signal (green for UP, red for DOWN). "
                 "Follow: enter in its color's direction. If that is against the signal, it is a bet back to the "
-                "broken level, wrong if a candle closes beyond the trigger candle's low (UP) / high (DOWN). A doji "
+                "broken level, wrong only if a candle closes past the next 50-pt level the other way. A doji "
                 "skips the signal.",
                 "2026-12-02",
-                note="Optional and off by default. Works with every rule set. Backtest 2015-2026 (v1, E4 30 min): "
-                "Same lifts the hit rate from about 42% to 49% with a third fewer trades; Follow lands at 46%. "
-                "Neither changes the points per trade much over the whole history; in 2026 both did clearly better.",
+                note="Optional and off by default. Works with every rule set. Backtest 2015-2026 (v1, E4 30 min, "
+                "1 pt cost): Same wins 53% of trades (v1: 45%), Follow 62%; both still lose about 1.3 pts a trade "
+                "over the whole history. In 2026 Follow wins 65% at -0.7 pts a trade (v1: -2.2).",
+                optional=True,
+            ),
+            Rule(
+                "E11",
+                "Re-arm after target",
+                "Once a grid trade (E1) reaches its target, the same level in the same direction is not traded "
+                "again until a later candle touches that level (DOWN: its high reaches the level, UP: its low). "
+                "Signals before that are skipped.",
+                "2026-12-03",
+                note="Optional and off by default. Works with every rule set. Stops a second bet on a breakout that "
+                "already paid, while price drifts back without retesting the level (Dec 2, 11:02). Backtest "
+                "2015-2026: about 2% fewer trades, results almost unchanged.",
                 optional=True,
             ),
         ),

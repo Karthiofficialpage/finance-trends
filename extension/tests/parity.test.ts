@@ -36,6 +36,8 @@ describe.each(files)("%s", (file) => {
     [rs, "E10 same", true, 2, 0, `${rs}/same`, false, false, { ...NO_FILTERS, confirm: "same" }],
     [rs, "E10 follow", true, 2, 0, `${rs}/follow`, false, false, { ...NO_FILTERS, confirm: "follow" }],
     [rs, "E10 follow + E4/E6/E9", true, 2, 30, `${rs}/follow30max2`, false, true, { ...NO_FILTERS, maxTrades: 2, confirm: "follow" }],
+    [rs, "E11 re-arm", true, 2, 0, `${rs}/rearm`, false, false, { ...NO_FILTERS, rearm: true }],
+    [rs, "E11 + E10 follow + E4", true, 2, 30, `${rs}/rearmfollow`, false, false, { ...NO_FILTERS, confirm: "follow", rearm: true }],
   ]) as [string, string, boolean, number, number, string, boolean?, boolean?, EntryFilters?][];
   it.each(cases)("rule set %s (%s) matches Python on every day", (rs, _label, tolerance, nearMiss, watch, key, fvg, fw, filters) => {
     let compared = 0;
@@ -98,6 +100,6 @@ describe("E10 live", () => {
   it("follows a green next candle back to the broken level", () => {
     const live = runDay(bars([...head, [74, 78, 73, 77]]), RULESETS.v1, false, true, 2, 0, false, false, { ...NO_FILTERS, confirm: "follow" });
     expect(live?.pending).toBeNull();
-    expect(live?.open).toMatchObject({ side: "up", level: 73, target: 90, entryPrice: 77, rule: "E10" });
+    expect(live?.open).toMatchObject({ side: "up", level: 40, target: 90, entryPrice: 77, rule: "E10" });
   });
 });

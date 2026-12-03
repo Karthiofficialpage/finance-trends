@@ -30,8 +30,11 @@ E9  (optional, off by default, any rule set) Daily limit: after `max_trades` ent
 E10 (optional, off by default, any rule set) Next-candle confirmation: a grid entry (E1) is not taken
     on the trigger candle; the next candle decides. "same": enter at its close if its color agrees with the
     signal, else skip. "follow": enter at its close in its color's direction. Same way = the usual E1
-    trade; the other way = a bet back to the broken level, wrong if a candle closes beyond the trigger
-    candle's low (UP) / high (DOWN). A doji, or a close already at the target or past that line, skips.
+    trade; the other way = a bet back to the broken level, wrong if a candle closes past the next 50-pt
+    level the other way. A doji, or a close already at the target or past that line, skips.
+E11 (optional, off by default, any rule set) Re-arm after target: once a grid trade (E1) reaches its
+    target, signals on the same level in the same direction are skipped until a later candle touches
+    that level again (DOWN: high >= level, UP: low <= level).
 R1-R5 (v3) Resistance/support: repeated rejections past the same ±15 line; see `app.ml.zones`.
     R4 bets the other way at a zone's 3rd occurrence.
 X1  Right: a candle's low (DOWN) / high (UP) touches the target (next level 50 pts away; for R4 bets,
@@ -119,13 +122,14 @@ DEFAULT_RULESET = "v1"
 
 @dataclass(frozen=True, slots=True)
 class EntryFilters:
-    """The optional E7-E10 entry filters, all off by default (see `run_day`)."""
+    """The optional E7-E11 entry filters, all off by default (see `run_day`)."""
 
     trend: bool = False  # E7
     entry_min: float | None = None  # E8
     entry_max: float | None = None
     max_trades: int = 0  # E9
     confirm: str = "off"  # E10: "off", "same" or "follow"
+    rearm: bool = False  # E11
 
     @property
     def active(self) -> bool:
@@ -135,6 +139,7 @@ class EntryFilters:
             or self.entry_max is not None
             or self.max_trades > 0
             or self.confirm != "off"
+            or self.rearm
         )
 
 
@@ -280,19 +285,16 @@ class _Open:
 def _flip(
     p_side: Side,
     p_level: float,
-    p_i: int,
     i: int,
-    h: npt.NDArray[np.float64],
-    lo: npt.NDArray[np.float64],
     c: npt.NDArray[np.float64],
 ) -> _Open | None:
     """E10 follow: the next candle went against the signal, so bet its way, back to the broken level.
 
-    Wrong if a candle closes beyond the signal candle's low (UP) / high (DOWN). None when the confirming
-    candle already closed at the target or beyond that line.
+    Wrong if a candle closes past the next 50-pt level the other way (UP: below level - 50, DOWN: above
+    level + 50). None when the confirming candle already closed at the target or beyond that line.
     """
     up = p_side is Side.DOWN
-    stop = float(lo[p_i]) if up else float(h[p_i])
+    stop = p_level - GRID if up else p_level + GRID
     if (c[i] >= p_level or c[i] < stop) if up else (c[i] <= p_level or c[i] > stop):
         return None
     return _Open(Side.UP if up else Side.DOWN, stop, p_level, i, "E10")
@@ -311,6 +313,7 @@ def run_day(
     entry_max: float | None = None,
     max_trades: int = 0,
     confirm: str = "off",
+    rearm: bool = False,
 ) -> DayResult | None:
     """Apply the strategy to one session of 1-minute OHLC bars (DatetimeIndex, sorted).
 
@@ -322,7 +325,7 @@ def run_day(
     day's open), `entry_min`/`entry_max` set the E8 entry window in points past the level (None = no bound)
     and `max_trades` the E9 daily limit (0 = no limit); all off by default. `confirm` is the E10 mode:
     "off", "same" (enter on the next candle only if its color agrees) or "follow" (enter on the next
-    candle in its color's direction, see `_flip` when that is against the signal).
+    candle in its color's direction, see `_flip` when that is against the signal). `rearm` switches E11.
     """
     if confirm not in CONFIRM_MODES:
         raise ValueError(f"confirm must be one of {CONFIRM_MODES}")
@@ -353,6 +356,7 @@ def run_day(
     day_open = float(o[0])  # E7
     max_trades = int(max_trades)
     entered = 0  # E9: entries so far today
+    spent: dict[tuple[Side, float], int] = {}  # E11: (side, level) of a won E1 trade -> exit candle
     pending: tuple[Side, float, int] | None = None  # E10: (side, level, trigger candle) to decide
 
     def close_trade(t: _Open, j: int, px: float, outcome: Outcome) -> None:
@@ -371,6 +375,9 @@ def run_day(
         )
 
     for i in range(2, n):
+        for key, j0 in list(spent.items()):  # E11: price is back at the level -> its line is live again
+            if j0 < i and (h[i] >= key[1] if key[0] is Side.DOWN else lo[i] <= key[1]):
+                del spent[key]
         if retouch is not None and (lo[i] <= retouch[0] + tol or h[i] >= retouch[1] - tol):  # E6 released
             retouch = None
         exited = False
@@ -382,6 +389,8 @@ def run_day(
             failed = c[i] > cur.level if cur.side is Side.DOWN else c[i] < cur.level
             if hit:  # X1/X5 (and X4: target wins a same-candle tie)
                 close_trade(cur, i, reached, Outcome.TARGET)
+                if rearm and cur.rule == "E1":  # E11
+                    spent[(cur.side, cur.level)] = i
                 cur, exited = None, True
             elif failed:  # X2
                 close_trade(cur, i, c[i], Outcome.FAILED)
@@ -422,7 +431,7 @@ def run_day(
                         past = c[i] <= tgt if side is Side.DOWN else c[i] >= tgt
                         cur = None if past else _Open(side, p_level, tgt, i, "E1")
                     else:
-                        cur = _flip(p_side, p_level, p_i, i, h, lo, c)
+                        cur = _flip(p_side, p_level, i, c)
                 if cur is not None:
                     entered += 1
                     continue
@@ -530,6 +539,21 @@ def run_day(
             )
             continue
 
+        if (side, level) in spent:  # E11
+            dir_ = "DOWN" if side is Side.DOWN else "UP"
+            skipped.append(
+                Skip(
+                    side,
+                    level,
+                    times[i],
+                    float(c[i]),
+                    "E11",
+                    f"{dir_} on {level:,.2f} already reached its target; waiting for price to touch "
+                    f"{level:,.2f} again",
+                )
+            )
+            continue
+
         if trend and not (c[i] > day_open if side is Side.UP else c[i] < day_open):  # E7
             skipped.append(
                 Skip(
@@ -628,6 +652,7 @@ def run(
     entry_max: float | None = None,
     max_trades: int = 0,
     confirm: str = "off",
+    rearm: bool = False,
 ) -> list[DayResult]:
     """Run every session in a multi-day 1-minute OHLC frame."""
     results = []
@@ -645,6 +670,7 @@ def run(
             entry_max,
             max_trades,
             confirm,
+            rearm,
         )
         if res is not None:
             results.append(res)
