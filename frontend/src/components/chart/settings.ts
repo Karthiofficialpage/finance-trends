@@ -71,8 +71,10 @@ export type Settings = {
   card: boolean;
   /** the Advisor's BUY / SELL setups drawn on the chart */
   orders: boolean;
-  /** labels on the strategy's levels, the order lines and the trades */
+  /** labels on the order calls: the Advisor's order lines, the strategy's trades and skips */
   labels: boolean;
+  /** labels on the strategy's levels (+50, START) and their ± ranges (+15 / −15) */
+  levelLabels: boolean;
   /** the trades table and day / month results under the chart */
   results: boolean;
 };
@@ -98,6 +100,7 @@ export const DEFAULTS: Settings = {
   card: true,
   orders: true,
   labels: true,
+  levelLabels: true,
   results: true,
 };
 
