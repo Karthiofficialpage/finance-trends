@@ -665,7 +665,7 @@ export function ProChart() {
         startLabel: v.anchorSource,
         levels: v.levels.map((L) => L.price),
         showBands: s.layers.bands,
-        labels: s.labels,
+        labels: s.levelLabels,
         colors: { level: palette.level, anchor: palette.anchor, zone: palette.zone, edge: palette.zoneEdge, text: palette.muted },
       };
     }
@@ -704,7 +704,7 @@ export function ProChart() {
     mk.setMarkers(list);
     lyr.overlay = ov;
     lyr.update();
-  }, [outputs, view, shown, s.layers, s.orders, s.labels, advice, selectedTrade, palette, s.type]);
+  }, [outputs, view, shown, s.layers, s.orders, s.labels, s.levelLabels, advice, selectedTrade, palette, s.type]);
 
   // ---- Bar Replay (TradingView-style): cut the chart at a candle, then play it forward candle by candle
   const cutIndex = (cut: number | null) => {
@@ -1463,9 +1463,18 @@ export function ProChart() {
           variant={s.labels ? "secondary" : "ghost"}
           onClick={() => update({ labels: !s.labels })}
           aria-pressed={s.labels}
-          title="Show the labels on the order lines, the strategy's levels and its trades"
+          title="Labels on the order calls: the BUY / SELL order lines and the strategy's trades (#1 SELL, TP, SL, points)"
         >
-          Labels
+          Order labels
+        </Button>
+        <Button
+          size="xs"
+          variant={s.levelLabels ? "secondary" : "ghost"}
+          onClick={() => update({ levelLabels: !s.levelLabels })}
+          aria-pressed={s.levelLabels}
+          title="Labels on the strategy's levels (+50, START) and their ± ranges (+15 / −15)"
+        >
+          Level labels
         </Button>
         <Button size="xs" variant={s.results ? "secondary" : "ghost"} onClick={() => update({ results: !s.results })} aria-pressed={s.results} title="Trades, month and year results under the chart">
           Results

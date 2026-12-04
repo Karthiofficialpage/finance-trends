@@ -53,7 +53,7 @@ export type Band = { from: number; to: number; top: number; bottom: number; colo
 /**
  * The strategy's levels, drawn like the Strategy page: only the day's own levels (the starting line and
  * the steps around it), from the session's first candle to the chart's right edge, each with its
- * ±`band` range (dashed edges) and, when `labels` is on, a label (+50, −100, START).
+ * ±`band` range (dashed edges) and, when `labels` is on, its labels (+50, −100, START, +15 / −15).
  */
 export type GridOverlay = {
   from: number;
@@ -362,6 +362,16 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
           ctx.setLineDash([3, 4]);
           line(yHi);
           line(yLo);
+          if (g.labels) {
+            // the range's edges, like the Strategy page: +15 above the top edge, −15 under the bottom one
+            ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+            ctx.fillStyle = g.colors.edge;
+            ctx.textAlign = "right";
+            ctx.textBaseline = "bottom";
+            ctx.fillText(`+${g.band}`, right - 6, yHi - 2);
+            ctx.textBaseline = "top";
+            ctx.fillText(`−${g.band}`, right - 6, yLo + 2);
+          }
         }
       }
       ctx.setLineDash(k === 0 ? [] : [6, 4]);
