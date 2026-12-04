@@ -6,7 +6,7 @@ import { WorkingView } from "@/components/working/working-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getDays, getWorkingDay, getWorkingRules } from "@/lib/api";
+import { getWorkingDay, getWorkingDays, getWorkingRules } from "@/lib/api";
 import type { WorkingDay, WorkingRules } from "@/lib/types";
 import { WORKING_DEFAULTS, parseWorkingParams } from "@/lib/working";
 
@@ -43,7 +43,7 @@ async function Working({ searchParams }: Pick<PageProps<"/working">, "searchPara
   });
   let index;
   try {
-    index = await getDays();
+    index = await getWorkingDays(params.candles ?? "1m");
   } catch {
     return (
       <Alert variant="destructive">
@@ -60,7 +60,11 @@ async function Working({ searchParams }: Pick<PageProps<"/working">, "searchPara
       <Alert>
         <DatabaseIcon />
         <AlertTitle>No market data yet</AlertTitle>
-        <AlertDescription>Add data on the Data page, then come back.</AlertDescription>
+        <AlertDescription>
+          {params.candles === "5m-sent"
+            ? "No 5-minute candles have been sent from Investing.com yet. Send some with the Trend extension, or pick other candles."
+            : "Add data on the Data page, then come back."}
+        </AlertDescription>
       </Alert>
     );
   }
@@ -72,9 +76,10 @@ async function Working({ searchParams }: Pick<PageProps<"/working">, "searchPara
     [day, rules] = await Promise.all([getWorkingDay(current, params), getWorkingRules(params)]);
   } catch {
     // numbers out of range in the URL: fall back to the defaults
-    [day, rules] = await Promise.all([getWorkingDay(current, WORKING_DEFAULTS), getWorkingRules(WORKING_DEFAULTS)]);
+    const fallback = { ...WORKING_DEFAULTS, candles: params.candles };
+    [day, rules] = await Promise.all([getWorkingDay(current, fallback), getWorkingRules(fallback)]);
   }
-  return <WorkingView days={index.days} initialDay={day} initialRules={rules} />;
+  return <WorkingView key={params.candles} days={index.days} initialDay={day} initialRules={rules} />;
 }
 
 function WorkingSkeleton() {

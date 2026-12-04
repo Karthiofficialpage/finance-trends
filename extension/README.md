@@ -1,4 +1,10 @@
-# Trend for TradingView (Chrome extension)
+# Trend for TradingView and Investing.com (Chrome extension)
+
+Two things:
+
+- **TradingView:** draws the Trend strategy on your live TradingView 1-minute chart, with alerts (below).
+- **Investing.com:** sends the Nifty 50 **5-minute** candles of an Investing.com chart to the Trend app, which saves
+  each day as a CSV and runs the Working Strategy on them ([Investing.com](#investingcom-5-minute-candles)).
 
 Draws the Trend strategy on your live TradingView chart: starting line, 50-point levels, entries,
 exits, skipped signals and (v3) resistance/support zones, plus a small panel with any open trade.
@@ -119,3 +125,32 @@ The test compares every trade, skip and zone exactly, for every rule set.
 npm run watch      # rebuild on save
 npm run check      # typecheck + tests + build
 ```
+
+## Investing.com: 5-minute candles
+
+1. Open the Nifty 50 chart on investing.com (for example `investing.com/indices/s-p-cnx-nifty-chart`) and switch it
+   to **5m**. If it already shows 5m, reload the page once so the extension sees the candles load.
+2. A small **Trend** panel (bottom right) shows how many Nifty 50 5-minute candles it has picked up and their range.
+   Scroll the chart back in time to pick up older ones (each page the chart loads is added).
+3. Click **Send 5-min candles to Trend** (or **Send candles to the Trend app** in the popup). The Trend app must be
+   running on this computer.
+
+The app keeps only closed session candles (09:15 to 15:25 starts, IST) and saves every trading day in the send as
+`backend/data/investing/nifty_5m_<day>.csv` (`date,open,high,low,close,volume`); sending the same day again rewrites
+its file with the merged candles. In the app, pick **Candles: 5 min · sent** (only these) or **5 min** (the history
+rolled up to 5 minutes, with these over it) on the Working Strategy page or the Chart page. The Data page shows what
+has been sent.
+
+How it works: Investing.com's chart loads its candles in pages from its own API
+(`…/instruments/17940/charts/candles/pt5m?…`, JSON `{"candles":[{"t","o","h","l","c","v"}]}`). The extension makes no
+requests of its own; `src/investing/hook.ts` keeps a copy of the candle pages the chart reads (it wraps
+`Response.text()/json()` and XHR for those URLs only) and `src/investing/capture.ts` parses and merges them. Nothing is
+sent until you click Send, and only to the Trend app on localhost. If an Investing.com update changes those URLs or
+the response, `capture.ts` is the place to fix it (`tests/investing.test.ts` covers it).
+
+| Path | What |
+|---|---|
+| `src/investing/capture.ts` | which URLs are candle pages, parsing them, merging pages by time |
+| `src/investing/hook.ts` | page script (from `document_start`): captures the candles, draws the Send panel |
+| `src/investing/bridge.ts` | passes a send to the service worker; answers the popup on Investing.com tabs |
+| `src/background.ts` | posts the candles to `POST /api/v1/data/investing` (in parts of 20,000) |

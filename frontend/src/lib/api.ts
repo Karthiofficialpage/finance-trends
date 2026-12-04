@@ -6,6 +6,9 @@ import { env } from "./env";
 import { createLogger, isNextControlFlow } from "./logger";
 import { type StrategyOpts, x5Query } from "./strategy-url";
 import type {
+  Candles,
+  ChartCandles,
+  ChartInsights,
   DataStatus,
   DayDetail,
   DaysIndex,
@@ -172,7 +175,7 @@ export async function uploadData(body: Blob): Promise<SyncResult> {
 }
 
 export const workingQuery = (p: WorkingParams) =>
-  `grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}&close_book=${p.close_book}&zone_close=${p.zone_close}&wick_stop=${p.wick_stop}`;
+  `candles=${p.candles ?? "1m"}&grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}&close_book=${p.close_book}&zone_close=${p.zone_close}&wick_stop=${p.wick_stop}`;
 
 /** Working Strategy: the rules in plain words, with the chosen numbers filled in. */
 export async function getWorkingRules(p: WorkingParams): Promise<WorkingRules> {
@@ -205,4 +208,22 @@ export async function getWorkingPerformance(
     {},
     60_000,
   );
+}
+
+/** The days a candle set has (the Working Strategy's day picker). */
+export async function getWorkingDays(candles: Candles): Promise<DaysIndex> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(BARS_TAG);
+  return get<DaysIndex>(`/working/days?candles=${candles}`);
+}
+
+/** Chart page: candles at a timeframe, paged back in time with `before`. Not cached: sends change them. */
+export async function getChartCandles(query: string): Promise<ChartCandles> {
+  return request<ChartCandles>("GET", `/chart/candles?${query}`, { cache: "no-store" }, 30_000);
+}
+
+/** Chart page: the Insights panel (pivots, returns, volatility, gaps, seasonality). */
+export async function getChartInsights(query: string): Promise<ChartInsights> {
+  return request<ChartInsights>("GET", `/chart/insights?${query}`, { cache: "no-store" }, 30_000);
 }

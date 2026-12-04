@@ -41,6 +41,7 @@ def client() -> Iterator[TestClient]:
 def test_setup_and_default_levels(client: TestClient) -> None:
     body = client.get("/api/v1/working/days/2026-11-02").json()
     assert body["params"] == {
+        "candles": "1m",
         "grid": 50,
         "band": 15,
         "watch": 30,

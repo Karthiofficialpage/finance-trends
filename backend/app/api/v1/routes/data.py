@@ -4,7 +4,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from app.schemas.data import DataStatus, DateRange, SyncResultOut, TvIngest, TvIngestOut
+from app.api.v1.routes.chart import Sent
+from app.schemas.data import (
+    DataStatus,
+    DateRange,
+    InvestingIngest,
+    InvestingIngestOut,
+    SyncResultOut,
+    TvIngest,
+    TvIngestOut,
+)
+from app.services import investing
 from app.services.data_sync import DataSync, SyncBusyError, SyncResult
 from app.services.tradingview import MAX_BARS, TvBars, is_nifty
 
@@ -34,8 +44,9 @@ def _out(result: SyncResult) -> SyncResultOut:
 
 
 @router.get("/status", response_model=DataStatus)
-def status(sync: Sync, tv: Tv) -> DataStatus:
-    return DataStatus.model_validate({**sync.status(), "tradingview": tv.status()})
+def status(sync: Sync, tv: Tv, sent: Sent) -> DataStatus:
+    extra = {"tradingview": tv.status(), "investing": sent.status()}
+    return DataStatus.model_validate({**sync.status(), **extra})
 
 
 @router.post("/refresh", response_model=SyncResultOut)
@@ -77,3 +88,18 @@ async def tradingview(body: TvIngest, tv: Tv) -> TvIngestOut:
     rows = [b.model_dump() for b in body.bars]
     result = await run_in_threadpool(tv.ingest, rows)
     return TvIngestOut.model_validate(result, from_attributes=True)
+
+
+@router.post("/investing", response_model=InvestingIngestOut)
+async def investing_candles(body: InvestingIngest, sent: Sent) -> InvestingIngestOut:
+    """5-minute NIFTY 50 candles from the extension's Investing.com chart. Each trading day in the post is
+    saved as data/investing/nifty_5m_<day>.csv, and the strategy can run on them (candles=5m or 5m-sent)."""
+    if not investing.is_nifty(body.symbol):
+        raise HTTPException(status_code=422, detail=f"Only Nifty 50 candles are stored, not {body.symbol}.")
+    if body.interval != "5m":
+        raise HTTPException(status_code=422, detail=f"Only 5-minute candles are stored, not {body.interval}.")
+    if len(body.bars) > investing.MAX_BARS:
+        raise HTTPException(status_code=413, detail=f"At most {investing.MAX_BARS:,} candles per post.")
+    rows = [b.model_dump() for b in body.bars]
+    result = await run_in_threadpool(sent.ingest, rows)
+    return InvestingIngestOut.model_validate(result, from_attributes=True)

@@ -1,4 +1,13 @@
-import type { WorkingConfirm, WorkingParams, WorkingSide } from "./types";
+import type { Candles, WorkingConfirm, WorkingParams, WorkingSide } from "./types";
+
+export const CANDLE_SETS: { id: Candles; label: string; hint: string }[] = [
+  { id: "1m", label: "1 min", hint: "The 1-minute history" },
+  { id: "5m", label: "5 min", hint: "The history in 5-minute candles, with candles sent from Investing.com over it" },
+  { id: "5m-sent", label: "5 min · sent", hint: "Only the 5-minute candles sent from Investing.com" },
+];
+
+export const parseCandles = (v: string | null | undefined): Candles =>
+  CANDLE_SETS.some((c) => c.id === v) ? (v as Candles) : "1m";
 
 /** The Working Strategy's defaults, used when the URL leaves a number out. */
 export const WORKING_DEFAULTS: WorkingParams = {
@@ -29,6 +38,7 @@ export function parseWorkingParams(get: (k: string) => string | null | undefined
   const side = get("side");
   const cutoff = get("cutoff");
   return {
+    candles: parseCandles(get("candles")),
     grid: num("grid"),
     band: num("band"),
     watch: Math.round(num("watch")),
@@ -47,4 +57,4 @@ export function parseWorkingParams(get: (k: string) => string | null | undefined
 }
 
 export const workingSearch = (day: string, p: WorkingParams) =>
-  `day=${day}&grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}&close_book=${p.close_book}&zone_close=${p.zone_close}&wick_stop=${p.wick_stop}`;
+  `day=${day}&candles=${p.candles ?? "1m"}&grid=${p.grid}&band=${p.band}&watch=${p.watch}&cutoff=${p.cutoff}&side=${p.side}&near=${p.near}&confirm=${p.confirm}&max_loss=${p.max_loss}&min_reward=${p.min_reward}&close_book=${p.close_book}&zone_close=${p.zone_close}&wick_stop=${p.wick_stop}`;

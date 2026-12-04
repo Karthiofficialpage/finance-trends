@@ -21,6 +21,8 @@ const options = {
     bridge: join(root, "src/content/bridge.ts"),
     popup: join(root, "src/popup/popup.ts"),
     background: join(root, "src/background.ts"),
+    "investing-hook": join(root, "src/investing/hook.ts"),
+    "investing-bridge": join(root, "src/investing/bridge.ts"),
   },
   outdir: dist,
   bundle: true,

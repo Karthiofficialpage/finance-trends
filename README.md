@@ -13,6 +13,37 @@ launcher/             one-click production launcher (Start Trend.command / .bat)
 extension/            Chrome extension: the same strategy drawn on your live TradingView chart
 ```
 
+**Chart:** `/chart` is a full chart of the whole history: 1m to 1M timeframes (candles are counted from the
+09:15 open, so 5m is 09:15, 09:20, … and 1h is 09:15, 10:15, …), seven chart types (candles, hollow, Heikin Ashi,
+bars, line, area, baseline), 22 indicators in the price pane and their own panes (SMA/EMA/WMA, session VWAP,
+Bollinger, Keltner, Donchian, Supertrend, Parabolic SAR, Ichimoku, daily pivot points, auto support/resistance,
+candlestick patterns, volume, OBV, RSI, MACD, Stochastic, ATR, ADX, CCI, Williams %R), drawing tools (trend line,
+ray, extended and horizontal lines, rectangle, Fibonacci, measure, long/short position, text; magnet, undo/redo),
+range buttons (1D to All), go to any date, log scale, screenshot, CSV download and full screen. Older candles load as
+you scroll back. **Working Strategy** draws the strategy on the session in view (1m or 5m), and the side panel has
+**Insights** (performance, 52-week range, pivots, volatility, opening gaps, when the day's high and low are made,
+day-of-week and month seasonality), **Technicals** (a buy/sell reading of 7 oscillators and 12 moving averages on
+the loaded candles) and the day's **Strategy** trades. Settings and drawings are kept in the browser.
+API: `GET /api/v1/chart/candles?tf=5m&candles=1m&before=…&limit=…` and `GET /api/v1/chart/insights`.
+
+**5-minute candles from Investing.com:** with the [extension](extension/README.md) installed, open the Nifty 50 chart
+on investing.com on **5m** and click **Send 5-min candles to Trend** in the panel it adds (or Send in the popup).
+Every trading day in the send is saved as its own CSV, `backend/data/investing/nifty_5m_<day>.csv` (a later send of
+the same day rewrites it), and the Working Strategy runs on them: pick **Candles** in its toolbar or on the chart:
+`1 min` (the history), `5 min` (the history rolled up to 5 minutes, with the sent candles put over it) or
+`5 min · sent` (only the sent candles). The strategy's rules are the same; on 5-minute candles the opening combo is
+the 09:15 and 09:20 candles. API: `POST /api/v1/data/investing`; `candles=` on every `/api/v1/working/…` route.
+
+**Strategies and Bar Replay on the chart:** the chart's **Strategy** menu draws the Working Strategy or any Strategy
+replay rule set with every replay option (X5-X12, E4-E11, scalp, skipped signals, S/R zones). **Replay** works like
+TradingView's Bar Replay: click it, click a candle to cut the chart there, then play forward (0.5 to 20 candles a
+second), step with ←/→, Space to play/pause, Esc to leave. Indicators and the strategy only see the candles up to the
+cut, and a rule set raises the same BUY / SELL alert cards as the replay page.
+
+**Are the sources the same?** `cd backend && uv run python -m scripts.compare_sources [day]` compares the Yahoo
+history, TradingView candles sent by the extension and Investing.com candles on the days they share (5-minute
+candles, OHLC agreement, and the Working Strategy's trades on each).
+
 **Live:** `/live` shows today's NIFTY 1-minute chart from Yahoo Finance (^NSEI), refreshed every 5 seconds,
 with the strategy you adopted in the lab (grid + scalp) running on each candle as it closes. The minute still
 forming is drawn like on TradingView; trades, skips and zones update as candles close, and entries and exits raise
