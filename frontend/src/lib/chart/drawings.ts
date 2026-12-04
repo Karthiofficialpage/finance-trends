@@ -51,9 +51,9 @@ export type Drawing = { id: string; type: Exclude<Tool, "cursor">; points: Point
 export type Segment = { from: number; to: number; price: number; to_price?: number; color: string; dash?: boolean; width?: number; label?: string };
 export type Band = { from: number; to: number; top: number; bottom: number; color: string };
 /**
- * The strategy's grid, drawn like the extension does: a level every `step` points from the starting
- * line, across the whole visible price range, from the session's first candle to the chart's right edge,
- * each with its ±`band` range (dashed edges) and a label (+50, −100, START).
+ * The strategy's levels, drawn like the Strategy page: only the day's own levels (the starting line and
+ * the steps around it), from the session's first candle to the chart's right edge, each with its
+ * ±`band` range (dashed edges) and, when `labels` is on, a label (+50, −100, START).
  */
 export type GridOverlay = {
   from: number;
@@ -63,7 +63,10 @@ export type GridOverlay = {
   step: number;
   band: number;
   startLabel: string;
+  /** the day's levels (prices); the grid draws only these */
+  levels: number[];
   showBands: boolean;
+  labels: boolean;
   colors: { level: string; anchor: string; zone: string; edge: string; text: string };
 };
 /** A trade drawn the way the Strategy replay page draws it. */
@@ -93,6 +96,8 @@ export type Overlay = {
   orders?: OrderLine[];
   selected?: number | null;
   colors?: TradeColors;
+  /** order and trade labels (pills); off draws just the lines */
+  labels?: boolean;
 };
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
@@ -291,7 +296,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
 
   private draw(target: CanvasRenderingTarget2D) {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
-      this.drawGrid(ctx, mediaSize.width, mediaSize.height);
+      this.drawGrid(ctx, mediaSize.width);
       this.drawOverlay(ctx, mediaSize.width);
       this.drawOrders(ctx, mediaSize.width);
       this.drawTrades(ctx, mediaSize.width);
@@ -325,24 +330,16 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
     this.label(ctx, "✂ Replay from here", x + 6, 16, "#2962ff");
   }
 
-  private drawGrid(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  private drawGrid(ctx: CanvasRenderingContext2D, w: number) {
     const g = this.overlay.grid;
     const ch = this.chart;
     const s = this.series;
-    if (!g || !ch || !s || g.step <= 0) return;
+    if (!g || !ch || !s || g.step <= 0 || !g.levels.length) return;
     const x0 = this.xAt(this.logicalOf(g.from));
     const left = Math.max(0, x0 ?? 0);
     const xe = Number.isFinite(g.to) ? this.xAt(this.logicalOf(g.to)) : null;
     const right = xe === null ? w : Math.min(w, Math.max(left, xe));
     if (right <= left) return;
-    const top = s.coordinateToPrice(0);
-    const bottom = s.coordinateToPrice(h);
-    if (top === null || bottom === null) return;
-    const hi = Math.max(top, bottom);
-    const lo = Math.min(top, bottom);
-    const k0 = Math.floor((lo - g.band - g.anchor) / g.step);
-    const k1 = Math.ceil((hi + g.band - g.anchor) / g.step);
-    if (k1 - k0 > 400) return; // zoomed far out: too many lines to be useful
     const line = (y: number) => {
       ctx.beginPath();
       ctx.moveTo(left, y);
@@ -350,8 +347,8 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
       ctx.stroke();
     };
     ctx.save();
-    for (let k = k0; k <= k1; k++) {
-      const p = g.anchor + k * g.step;
+    for (const p of g.levels) {
+      const k = Math.round((p - g.anchor) / g.step);
       const y = s.priceToCoordinate(p);
       if (y === null) continue;
       if (g.showBands && g.band > 0) {
@@ -372,6 +369,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
       ctx.lineWidth = k === 0 ? 2 : 1;
       line(y);
       ctx.setLineDash([]);
+      if (!g.labels) continue;
       const text = k === 0 ? `START ${fmt(p)}${g.startLabel ? ` · ${g.startLabel}` : ""}` : `${k > 0 ? "+" : "−"}${Math.abs(k) * g.step}  ${fmt(p)}`;
       ctx.font = k === 0 ? "600 11px ui-monospace, SFMono-Regular, Menlo, monospace" : "11px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.fillStyle = k === 0 ? g.colors.anchor : g.colors.text;
@@ -467,7 +465,8 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
       ctx.lineTo(w, ys);
       ctx.stroke();
       ctx.restore();
-      this.label(ctx, `${o.side === "up" ? "BUY ≥" : "SELL ≤"} ${fmt(o.trigger)} · TP ${fmt(o.target)} · SL ${fmt(o.stop)} · R:R ${o.rr.toFixed(1)}`, left + 4, yt + (o.side === "up" ? -10 : 10), col);
+      if (this.overlay.labels !== false)
+        this.label(ctx, `${o.side === "up" ? "BUY ≥" : "SELL ≤"} ${fmt(o.trigger)} · TP ${fmt(o.target)} · SL ${fmt(o.stop)} · R:R ${o.rr.toFixed(1)}`, left + 4, yt + (o.side === "up" ? -10 : 10), col);
     }
   }
 
@@ -504,9 +503,9 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
           ctx.moveTo(xe, ys);
           ctx.lineTo(w, ys);
           ctx.stroke();
-          this.label(ctx, `SL ${fmt(t.stop)}`, w - 4, ys, c.down, "#fff", "right");
+          if (this.overlay.labels !== false) this.label(ctx, `SL ${fmt(t.stop)}`, w - 4, ys, c.down, "#fff", "right");
         }
-        this.label(ctx, `TP ${fmt(t.take_profit)}`, w - 4, yt, c.up, "#fff", "right");
+        if (this.overlay.labels !== false) this.label(ctx, `TP ${fmt(t.take_profit)}`, w - 4, yt, c.up, "#fff", "right");
         ctx.setLineDash([]);
       } else {
         const xx = this.xOf(t.exit_time!, w);
@@ -532,7 +531,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
           ctx.arc(xx, yx, 3.5, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          if (t.points !== null)
+          if (t.points !== null && this.overlay.labels !== false)
             this.label(ctx, `${t.points >= 0 ? "+" : "−"}${fmt(Math.abs(t.points))}`, xx + 6, yx + (t.side === "up" ? -12 : 12), col);
         }
       }
@@ -559,7 +558,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
       ctx.fill();
       ctx.stroke();
       const off = t.side === "up" ? 1 : -1;
-      this.label(ctx, `#${t.n} ${t.side === "up" ? "BUY" : "SELL"} ${t.tag}`, xe, ye + off * 20, col, "#fff", "center");
+      if (this.overlay.labels !== false) this.label(ctx, `#${t.n} ${t.side === "up" ? "BUY" : "SELL"} ${t.tag}`, xe, ye + off * 20, col, "#fff", "center");
       ctx.restore();
     }
   }
