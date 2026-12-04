@@ -1,9 +1,11 @@
 /**
  * Service worker: shows desktop notifications for the page (pages can't use chrome.notifications)
  * and brings the TradingView tab to the front when one is clicked. It also posts a day's candles to the
- * Trend app on localhost when the popup's "Send this day" is clicked (only it has that host permission).
+ * Trend app on localhost when the popup's "Send this day" is clicked (only it has that host permission),
+ * and the 5-minute candles of an Investing.com chart when its "Send to Trend" is clicked.
  */
 import { APP_URLS, CANDLES_PATH, type Notice } from "./shared";
+import { INVESTING_CHUNK, INVESTING_PATH } from "./shared-investing";
 
 const TAB_KEY = (id: string) => `notice:${id}`;
 
@@ -62,5 +64,48 @@ async function postCandles(symbol: string, bars: unknown[]): Promise<CandlesRepl
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg?.type !== "trend-candles" || !Array.isArray(msg.bars)) return;
   void postCandles(String(msg.symbol), msg.bars).then(reply);
+  return true; // reply is async
+});
+
+// ---- Investing.com: 5-minute candles from the chart on investing.com, saved by the Trend app as day CSVs
+
+type InvestingReply = { ok: boolean; message?: string; sent?: number; changed?: number; days?: string[]; files?: string[] };
+
+async function postInvesting(symbol: string, interval: string, bars: unknown[]): Promise<InvestingReply> {
+  let base: string | null = null;
+  let last = "";
+  const out: InvestingReply = { ok: true, sent: 0, changed: 0, days: [], files: [] };
+  for (let i = 0; i < bars.length || i === 0; i += INVESTING_CHUNK) {
+    const part = bars.slice(i, i + INVESTING_CHUNK);
+    let answered = false;
+    const bases: string[] = base ? [base] : APP_URLS;
+    for (const b of bases) {
+      try {
+        const r = await fetch(b + INVESTING_PATH, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ symbol, interval, bars: part }),
+        });
+        base = b;
+        answered = true;
+        if (!r.ok) return { ok: false, message: `Trend app answered ${r.status}: ${(await r.text()).slice(0, 200)}` };
+        const body = (await r.json()) as { changed?: number; days?: string[]; files?: string[] };
+        out.sent! += part.length;
+        out.changed! += body.changed ?? 0;
+        out.days = [...new Set([...(out.days ?? []), ...(body.days ?? [])])].sort();
+        out.files = [...new Set([...(out.files ?? []), ...(body.files ?? [])])].sort();
+        break;
+      } catch (e) {
+        last = String(e);
+      }
+    }
+    if (!answered) return { ok: false, message: `Trend app not reachable on ${APP_URLS[0]} (${last}). Is it running?` };
+  }
+  return out;
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (msg?.type !== "trend-investing-candles" || !Array.isArray(msg.bars)) return;
+  void postInvesting(String(msg.symbol), String(msg.interval), msg.bars).then(reply);
   return true; // reply is async
 });

@@ -341,11 +341,11 @@ def day(store: BarStore, d: date, p: Params) -> WorkingDay:
     else:
         c1, c2 = s.first, s.second
         steps = [
-            f"S1 · 09:15 candle: open {_px(c1.open)}, close {_px(c1.close)} → {_color(c1.color)}. "
-            f"09:16 candle: open {_px(c2.open)}, close {_px(c2.close)} → {_color(c2.color)}.",
+            f"S1 · {c1.time:%H:%M} candle: open {_px(c1.open)}, close {_px(c1.close)} → {_color(c1.color)}. "
+            f"{c2.time:%H:%M} candle: open {_px(c2.open)}, close {_px(c2.close)} → {_color(c2.color)}.",
         ]
         if s.anchor is None:
-            doji = "09:15" if c1.color is Color.DOJI else "09:16"
+            doji = f"{c1.time:%H:%M}" if c1.color is Color.DOJI else f"{c2.time:%H:%M}"
             steps.append(f"S3 · The {doji} candle is a doji, so there is no starting line today.")
             note = "Rule S3: one of the two opening candles is a doji (open = close), so no starting line."
         else:

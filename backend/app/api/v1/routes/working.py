@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.v1.routes.strategy import Store
+from app.api.v1.routes.chart import CandlesParam, CandleStore
 from app.ml.working import (
     BAND,
     GRID,
@@ -92,13 +92,15 @@ ParamsDep = Annotated[Params, Depends(get_params)]
 
 
 @router.get("/rules", response_model=WorkingRules)
-def get_rules(p: ParamsDep) -> WorkingRules:
+def get_rules(p: ParamsDep, candles: CandlesParam = "1m") -> WorkingRules:
     """The Working Strategy's rules in plain words, with the chosen numbers filled in."""
-    return rules(p)
+    out = rules(p)
+    out.params.candles = candles
+    return out
 
 
 @router.get("/days", response_model=DaysIndex)
-def list_days(store: Store) -> DaysIndex:
+def list_days(store: CandleStore) -> DaysIndex:
     days = store.days
     return DaysIndex(
         first=days[0] if days else None, last=days[-1] if days else None, count=len(days), days=days
@@ -106,16 +108,18 @@ def list_days(store: Store) -> DaysIndex:
 
 
 @router.get("/days/{d}", response_model=WorkingDay)
-def get_day(d: date, store: Store, p: ParamsDep) -> WorkingDay:
+def get_day(d: date, store: CandleStore, p: ParamsDep, candles: CandlesParam = "1m") -> WorkingDay:
     """One session with the Working Strategy applied: its setup, levels and ranges."""
     if not store.has(d):
-        raise HTTPException(status_code=404, detail=f"No trading data for {d}")
-    return day(store, d, p)
+        raise HTTPException(status_code=404, detail=f"No {candles} candles for {d}")
+    out = day(store, d, p)
+    out.params.candles = candles
+    return out
 
 
 @router.get("/performance", response_model=WorkingPerformance)
 def get_performance(
-    store: Store,
+    store: CandleStore,
     p: ParamsDep,
     day: Annotated[date, Query(description="The selected day: its month, or the 12 months up to it")],
     view: Annotated[
@@ -125,6 +129,9 @@ def get_performance(
     cost: Annotated[
         float, Query(ge=0, le=20, description="Points charged per trade (brokerage + slippage)")
     ] = 0.0,
+    candles: CandlesParam = "1m",
 ) -> WorkingPerformance:
     """The chosen settings replayed over a month, 12 months or every year of data, net of `cost` a trade."""
-    return performance(store, day, view, p, cost)
+    out = performance(store, day, view, p, cost)
+    out.params.candles = candles
+    return out

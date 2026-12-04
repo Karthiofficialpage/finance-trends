@@ -52,6 +52,11 @@ class BarStore:
         return store
 
     @property
+    def frame(self) -> pd.DataFrame:
+        """Every bar, sorted by time (read-only: do not modify)."""
+        return self._bars
+
+    @property
     def days(self) -> list[date]:
         return self._days
 

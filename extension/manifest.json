@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Trend for TradingView",
-  "version": "0.2.0",
-  "description": "Draws the Trend strategy on your TradingView 1-minute chart, with alerts, and shares its NIFTY candles with the Trend app.",
+  "name": "Trend for TradingView and Investing.com",
+  "version": "0.3.0",
+  "description": "Draws the Trend strategy on your TradingView 1-minute chart, with alerts, and sends NIFTY candles from TradingView and Investing.com charts to the Trend app.",
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
@@ -41,6 +41,25 @@
       ],
       "js": [
         "bridge.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.investing.com/*"
+      ],
+      "js": [
+        "investing-hook.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.investing.com/*"
+      ],
+      "js": [
+        "investing-bridge.js"
       ],
       "run_at": "document_idle"
     }

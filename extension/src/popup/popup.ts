@@ -1,3 +1,4 @@
+import { INVESTING_TAB } from "../shared-investing";
 import { RULESETS } from "@trend/core/strategy";
 import { clampNearMiss, clampWatch, normalizeSettings, parseWindow, windowValue, STORAGE_KEY, type AlertSettings, type Layers, type Settings, type SendResult, type Status } from "../shared";
 
@@ -13,8 +14,9 @@ const TV_CHART = /^https:\/\/([a-z0-9-]+\.)?tradingview\.com\/chart/;
  * so an unknown address is let through: the message to the tab fails if the extension isn't on it.
  */
 const maybeChart = (tab: chrome.tabs.Tab | undefined): tab is chrome.tabs.Tab & { id: number } =>
-  tab?.id !== undefined && (tab.url === undefined || tab.url === "" || TV_CHART.test(tab.url));
-const NOT_ON_CHART = "Open your TradingView chart on this tab (reload it if it's already open), then try again.";
+  tab?.id !== undefined && (tab.url === undefined || tab.url === "" || TV_CHART.test(tab.url) || INVESTING_TAB.test(tab.url));
+const NOT_ON_CHART =
+  "Open your TradingView or Investing.com chart on this tab (reload it if it's already open), then try again.";
 
 async function save(patch: Partial<Settings>) {
   settings = { ...settings, ...patch };
@@ -190,7 +192,7 @@ function bindToggles() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const btn = $<HTMLButtonElement>("#send");
     if (!maybeChart(tab)) {
-      showSent({ ok: false, message: "Open your TradingView chart tab first, then send from there." });
+      showSent({ ok: false, message: "Open your TradingView or Investing.com chart tab first, then send from there." });
       return;
     }
     btn.disabled = true;

@@ -21,6 +21,7 @@ type Props = { days: string[]; initialDay: WorkingDay; initialRules: WorkingRule
 
 const sameParams = (w: Want, d: WorkingDay) =>
   w.day === d.date &&
+  (w.candles ?? "1m") === (d.params.candles ?? "1m") &&
   w.grid === d.params.grid &&
   w.band === d.params.band &&
   w.watch === d.params.watch &&

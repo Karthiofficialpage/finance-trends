@@ -148,6 +148,30 @@ export function DataPanel({ initial }: { initial: DataStatus }) {
         </CardFooter>
       </Card>
 
+      {status.investing && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Investing.com 5-minute candles</CardTitle>
+            <CardDescription className="break-all">
+              Sent by the Trend extension from an Investing.com Nifty 50 chart (5m), saved one CSV a day in{" "}
+              <span className="font-mono text-xs">{status.investing.folder}</span>. The Chart and the Working Strategy
+              use them with Candles: 5 min (over the history) or 5 min · sent (only these).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-4 text-sm sm:grid-cols-4">
+              <Stat label="Candles" value={status.investing.rows.toLocaleString()} />
+              <Stat label="Days" value={status.investing.days.toLocaleString()} />
+              <Stat
+                label="Range"
+                value={status.investing.first_day ? `${day(status.investing.first_day)} – ${day(status.investing.last_day!)}` : "None sent yet"}
+              />
+              <Stat label="Last send" value={status.investing.last_ingest ? stamp(status.investing.last_ingest) : "–"} />
+            </dl>
+          </CardContent>
+        </Card>
+      )}
+
       {status.unreachable_gap && (
         <Alert>
           <TriangleAlertIcon />

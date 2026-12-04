@@ -209,6 +209,15 @@ export type DataStatus = {
   auto_sync_time: string;
   next_auto: string | null;
   last_sync: SyncResult | null;
+  /** 5-minute candles sent from Investing.com by the extension (one CSV a day) */
+  investing?: {
+    rows: number;
+    days: number;
+    first_day: string | null;
+    last_day: string | null;
+    last_ingest: string | null;
+    folder: string;
+  } | null;
 };
 
 /** One full set of strategy options, as the strategy lab API takes and returns them. */
@@ -318,6 +327,8 @@ export type WorkingSide = "both" | "up" | "down";
 export type WorkingConfirm = "off" | "same" | "follow";
 
 export type WorkingParams = {
+  /** which candles the strategy runs on (not a rule; '1m' when left out) */
+  candles?: Candles;
   grid: number;
   band: number;
   /** E3: minutes after 09:15 with no entries (0 = off) */
@@ -454,3 +465,53 @@ export type WorkingPerformance = {
   best_day: PeriodRow | null;
   worst_day: PeriodRow | null;
 };
+
+/** Which candles: the 1-minute history, it in 5 minutes with Investing.com's sent candles over it, or only those. */
+export type Candles = "1m" | "5m" | "5m-sent";
+
+export type ChartBar = Bar & { volume?: number };
+
+/** GET /chart/candles */
+export type ChartCandles = {
+  tf: string;
+  candles: Candles;
+  bars: ChartBar[];
+  has_more: boolean;
+  total: number;
+  first_day: string | null;
+  last_day: string | null;
+};
+
+type PivotSet = Record<string, number | null>;
+type Pivots = { classic: PivotSet; fibonacci: PivotSet; camarilla: PivotSet };
+
+/** GET /chart/insights */
+export type ChartInsights =
+  | { ok: false; message: string }
+  | {
+      ok: true;
+      day: string;
+      last: { open: number; high: number; low: number; close: number; change: number; change_pct: number };
+      prev: { date: string; open: number; high: number; low: number; close: number };
+      pivots_next: Pivots;
+      pivots_today: Pivots;
+      performance: Record<string, number | null>;
+      range52: { high: number; low: number; position: number | null };
+      all_time: { high: number; date: string };
+      volatility: { atr14: number; atr14_pct: number; range20: number; annualized20: number };
+      gaps: {
+        last: number;
+        last_pct: number;
+        avg_abs: number | null;
+        up_share: number | null;
+        fill_rate: number | null;
+        days: number;
+      };
+      streak: number;
+      green_share: number;
+      by_weekday: { label: string; avg: number | null; up: number | null; days: number }[];
+      by_month: { label: string; avg: number | null; up: number | null; years: number }[];
+      profile: { label: string; high: number; low: number; range: number }[];
+      opening: { range15?: number; share_of_day?: number; days?: number };
+      days: number;
+    };

@@ -52,6 +52,38 @@ class TvIngestOut(BaseModel):
     rebuilt: bool
 
 
+class SentBar(BaseModel):
+    time: int  # Unix seconds (UTC) of the candle's start
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float = 0.0
+
+
+class InvestingIngest(BaseModel):
+    symbol: str  # Investing.com instrument id (17940) or name (Nifty 50)
+    interval: str  # only "5m" is stored
+    bars: list[SentBar]
+
+
+class InvestingIngestOut(BaseModel):
+    received: int
+    kept: int
+    changed: int
+    days: list[str]
+    files: list[str]  # the day CSVs written, under backend/data/
+
+
+class SentStatus(BaseModel):
+    rows: int
+    days: int
+    first_day: str | None
+    last_day: str | None
+    last_ingest: str | None
+    folder: str
+
+
 class DataStatus(BaseModel):
     source_file: str
     source_path: str
@@ -70,3 +102,4 @@ class DataStatus(BaseModel):
     next_auto: str | None
     last_sync: SyncResultOut | None
     tradingview: TvStatus | None = None
+    investing: SentStatus | None = None

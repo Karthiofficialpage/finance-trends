@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, RotateCcwIcon, ShuffleIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +20,8 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { dayLabel } from "@/lib/format";
-import type { WorkingConfirm, WorkingDay, WorkingParams, WorkingRules, WorkingSide } from "@/lib/types";
+import type { Candles, WorkingConfirm, WorkingDay, WorkingParams, WorkingRules, WorkingSide } from "@/lib/types";
+import { CANDLE_SETS, workingSearch } from "@/lib/working";
 
 export type Want = WorkingParams & { day: string };
 
@@ -49,6 +51,7 @@ type Props = {
 
 export function WorkingToolbar({ want, setWant, day, days, rules, loading }: Props) {
   const { limits, defaults } = rules;
+  const router = useRouter();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const trading = useMemo(() => new Set(days), [days]);
   const maxBand = Math.min(limits.max_band, want.grid / 2);
@@ -63,7 +66,15 @@ export function WorkingToolbar({ want, setWant, day, days, rules, loading }: Pro
       const band = Math.min(w.band, Math.min(limits.max_band, grid / 2));
       return { ...w, grid, band, near: Math.min(w.near, nearCap(grid, band)) };
     });
-  const isDefault = (Object.keys(defaults) as (keyof WorkingParams)[]).every((k) => want[k] === defaults[k]);
+  // the candles are not a rule: Reset keeps them
+  const isDefault = (Object.keys(defaults) as (keyof WorkingParams)[]).every(
+    (k) => k === "candles" || want[k] === defaults[k],
+  );
+  // another candle set has other days, so the page loads again with that set's days
+  const switchCandles = (candles: Candles) => {
+    const { day: d, ...p } = want;
+    router.push(`/working?${workingSearch(d, { ...p, candles })}`);
+  };
   const preset = PRESETS.some((p) => p.grid === want.grid && p.band === want.band) ? presetKey(want) : CUSTOM;
   const last = days[days.length - 1];
 
@@ -147,8 +158,27 @@ export function WorkingToolbar({ want, setWant, day, days, rules, loading }: Pro
             <TooltipContent>Random day</TooltipContent>
           </Tooltip>
         </ButtonGroup>
+        <Field orientation="horizontal" className="w-auto gap-2">
+          <FieldLabel htmlFor="candles" className="flex-none text-muted-foreground">
+            Candles
+          </FieldLabel>
+          <Select value={want.candles ?? "1m"} onValueChange={(v) => switchCandles(v as Candles)}>
+            <SelectTrigger id="candles" size="sm" className="w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {CANDLE_SETS.map((c) => (
+                  <SelectItem key={c.id} value={c.id} title={c.hint}>
+                    {c.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
         {loading && <Spinner className="text-muted-foreground" />}
-        <Button variant="ghost" size="sm" className="ml-auto" disabled={isDefault} onClick={() => set(defaults)}>
+        <Button variant="ghost" size="sm" className="ml-auto" disabled={isDefault} onClick={() => set({ ...defaults, candles: want.candles })}>
           <RotateCcwIcon />
           Reset
         </Button>

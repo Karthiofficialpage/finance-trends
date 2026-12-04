@@ -7,6 +7,7 @@ from app.schemas.strategy import Bar
 
 
 class WorkingParams(BaseModel):
+    candles: str = "1m"  # which candles the day was run on: 1m, 5m or 5m-sent (not a rule)
     grid: float  # L1: points between levels
     band: float  # L2: range above and below each level
     watch: int  # E3: minutes after 09:15 with no entries

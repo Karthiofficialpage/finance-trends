@@ -11,7 +11,9 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger, log_requests
 from app.services.bar_store import BarStore
+from app.services.candles import CandleStores
 from app.services.data_sync import DataSync
+from app.services.investing import SentBars
 from app.services.lab import Lab
 from app.services.strategy_view import engine_version
 from app.services.tradingview import TvBars
@@ -38,6 +40,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     app.state.sync = sync = DataSync(settings, on_change=load_bars)
     app.state.tv = TvBars(settings.data_dir, on_change=load_bars)
+    app.state.sent = SentBars(settings.data_dir)
+    app.state.candle_stores = CandleStores()
     auto = asyncio.create_task(sync.auto_loop()) if settings.auto_sync else None
     logger.info(
         "Starting %s v%s (%s)",
