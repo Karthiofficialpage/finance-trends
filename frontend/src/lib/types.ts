@@ -90,6 +90,10 @@ export type DayDetail = {
   zones: Zone[];
   /** the separate scalp strategy (SC1-SC5) on this day, guarded against the grid trades above */
   scalp: ScalpDay | null;
+  /** Level Break on this day, when the replay page turned it on (lb=on) */
+  level_break?: LevelBreakLayer | null;
+  /** client only: "Only Level Break" is on, so the grid's trades and alerts are hidden */
+  hide_grid?: boolean;
   prev_date: string | null;
   next_date: string | null;
 };
@@ -119,6 +123,30 @@ export type ScalpDay = {
   stop: number;
   guard: string; // SC5
   trades: ScalpTrade[];
+  net_points: number;
+};
+
+/** Level Break's trades on the replay page (rules B1-B5, T1-T5). */
+export type LevelBreakTrade = {
+  side: Side;
+  level: number; // the broken level
+  entry_time: number;
+  entry_price: number;
+  take_profit: number; // T1 target price
+  stop: number | null; // T3 stop-loss price (null when off)
+  exit_time: number;
+  exit_price: number;
+  outcome: ScalpOutcome; // target, stop (T2-T4) or eod
+  exit_rule: string; // T1, T2, T3, T4 or EOD
+  flip: boolean; // against the break: back toward the broken level
+  points: number;
+  minutes: number;
+};
+
+export type LevelBreakLayer = {
+  anchor: number;
+  params: Record<string, string | number | boolean>;
+  trades: LevelBreakTrade[];
   net_points: number;
 };
 
@@ -515,3 +543,56 @@ export type ChartInsights =
       opening: { range15?: number; share_of_day?: number; days?: number };
       days: number;
     };
+
+/** Level Break: touch a level, break its range, the next candle in the corridor picks the side (GET /level-break/...). */
+export type LevelBreakDirection = "color" | "fade" | "break";
+export type LevelBreakTarget = "level" | "edge" | "points";
+
+export type LevelBreakParams = {
+  /** which candles the strategy runs on (not a rule; '1m' when left out) */
+  candles?: Candles;
+  grid: number;
+  band: number;
+  /** B5: minutes after 09:15 with no entries */
+  watch: number;
+  /** B5: no new entries from 15:00 */
+  cutoff: boolean;
+  side: WorkingSide;
+  /** B2: the break candle's body must cross the range line */
+  body_cross: boolean;
+  /** B2: the touching candle may itself be the break */
+  same_candle: boolean;
+  /** B4: the corridor candle's color, back toward the level, or the break's way */
+  direction: LevelBreakDirection;
+  /** T1: the next level, the near edge of its range, or `target_pts` points */
+  target: LevelBreakTarget;
+  target_pts: number;
+  /** T2: time exit from this candle on (0 = off) */
+  after: number;
+  /** T3: stop loss in points (0 = off) */
+  stop: number;
+  /** T4: a close back inside the range the trade left exits */
+  range_stop: boolean;
+};
+
+export type LevelBreakRules = Omit<WorkingRules, "params" | "defaults" | "limits"> & {
+  params: LevelBreakParams;
+  defaults: LevelBreakParams;
+  limits: {
+    min_grid: number;
+    max_grid: number;
+    max_watch: number;
+    max_after: number;
+    max_stop: number;
+    max_target_pts: number;
+  };
+};
+
+/** One session under Level Break, in the Working Strategy's shape (trades: rule B4, exit_rule T1-T4 or EOD). */
+export type LevelBreakDay = Omit<WorkingDay, "params"> & {
+  params: LevelBreakParams;
+};
+
+export type LevelBreakPerformance = Omit<WorkingPerformance, "params"> & {
+  params: LevelBreakParams;
+};

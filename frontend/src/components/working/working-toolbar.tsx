@@ -52,8 +52,6 @@ type Props = {
 export function WorkingToolbar({ want, setWant, day, days, rules, loading }: Props) {
   const { limits, defaults } = rules;
   const router = useRouter();
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const trading = useMemo(() => new Set(days), [days]);
   const maxBand = Math.min(limits.max_band, want.grid / 2);
   // X5: the take-profit must stay beyond the furthest entry the range allows
   const nearCap = (grid: number, band: number) => Math.max(0, Math.min(limits.max_near, grid - band - 1));
@@ -76,88 +74,12 @@ export function WorkingToolbar({ want, setWant, day, days, rules, loading }: Pro
     router.push(`/working?${workingSearch(d, { ...p, candles })}`);
   };
   const preset = PRESETS.some((p) => p.grid === want.grid && p.band === want.band) ? presetKey(want) : CUSTOM;
-  const last = days[days.length - 1];
 
   return (
     <Card className="gap-0 overflow-hidden py-0">
       {/* session */}
       <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-2">
-        <ButtonGroup>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                disabled={!day.prev_date}
-                onClick={() => day.prev_date && goDay(day.prev_date)}
-                aria-label="Previous trading day"
-              >
-                <ChevronLeftIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Previous day <Kbd>←</Kbd>
-            </TooltipContent>
-          </Tooltip>
-          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="w-44 justify-start font-normal tabular-nums">
-                <CalendarIcon />
-                {dayLabel(want.day, { year: "numeric" })}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto overflow-hidden p-0" align="start">
-              <Calendar
-                mode="single"
-                captionLayout="dropdown"
-                selected={toDate(want.day)}
-                defaultMonth={toDate(want.day)}
-                startMonth={toDate(days[0])}
-                endMonth={toDate(last)}
-                disabled={(d) => !trading.has(toKey(d))}
-                onSelect={(d) => {
-                  if (!d) return;
-                  setCalendarOpen(false);
-                  goDay(toKey(d));
-                }}
-              />
-            </PopoverContent>
-          </Popover>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                disabled={!day.next_date}
-                onClick={() => day.next_date && goDay(day.next_date)}
-                aria-label="Next trading day"
-              >
-                <ChevronRightIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Next day <Kbd>→</Kbd>
-            </TooltipContent>
-          </Tooltip>
-        </ButtonGroup>
-        <ButtonGroup>
-          <Button variant="outline" size="sm" onClick={() => goDay(last)} disabled={want.day === last}>
-            Latest
-          </Button>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                aria-label="Random day"
-                onClick={() => goDay(days[Math.floor(Math.random() * days.length)])}
-              >
-                <ShuffleIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Random day</TooltipContent>
-          </Tooltip>
-        </ButtonGroup>
+        <DayNav value={want.day} prevDate={day.prev_date} nextDate={day.next_date} days={days} goDay={goDay} />
         <Field orientation="horizontal" className="w-auto gap-2">
           <FieldLabel htmlFor="candles" className="flex-none text-muted-foreground">
             Candles
@@ -434,8 +356,108 @@ export function WorkingToolbar({ want, setWant, day, days, rules, loading }: Pro
   );
 }
 
+
+/** Previous / calendar / next day, Latest and a random day: the session row of a strategy page's toolbar. */
+export function DayNav({
+  value,
+  prevDate,
+  nextDate,
+  days,
+  goDay,
+}: {
+  value: string;
+  prevDate: string | null;
+  nextDate: string | null;
+  days: string[];
+  goDay: (d: string) => void;
+}) {
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const trading = useMemo(() => new Set(days), [days]);
+  const last = days[days.length - 1];
+  return (
+    <>
+        <ButtonGroup>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                disabled={!prevDate}
+                onClick={() => prevDate && goDay(prevDate)}
+                aria-label="Previous trading day"
+              >
+                <ChevronLeftIcon />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Previous day <Kbd>←</Kbd>
+            </TooltipContent>
+          </Tooltip>
+          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" className="w-44 justify-start font-normal tabular-nums">
+                <CalendarIcon />
+                {dayLabel(value, { year: "numeric" })}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto overflow-hidden p-0" align="start">
+              <Calendar
+                mode="single"
+                captionLayout="dropdown"
+                selected={toDate(value)}
+                defaultMonth={toDate(value)}
+                startMonth={toDate(days[0])}
+                endMonth={toDate(last)}
+                disabled={(d) => !trading.has(toKey(d))}
+                onSelect={(d) => {
+                  if (!d) return;
+                  setCalendarOpen(false);
+                  goDay(toKey(d));
+                }}
+              />
+            </PopoverContent>
+          </Popover>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                disabled={!nextDate}
+                onClick={() => nextDate && goDay(nextDate)}
+                aria-label="Next trading day"
+              >
+                <ChevronRightIcon />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Next day <Kbd>→</Kbd>
+            </TooltipContent>
+          </Tooltip>
+        </ButtonGroup>
+        <ButtonGroup>
+          <Button variant="outline" size="sm" onClick={() => goDay(last)} disabled={value === last}>
+            Latest
+          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Random day"
+                onClick={() => goDay(days[Math.floor(Math.random() * days.length)])}
+              >
+                <ShuffleIcon />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Random day</TooltipContent>
+          </Tooltip>
+        </ButtonGroup>
+    </>
+  );
+}
+
 /** One stage of the strategy in the toolbar: its name in a fixed column, its controls in a row beside it. */
-function ToolRow({
+export function ToolRow({
   step,
   title,
   rules,
@@ -480,7 +502,7 @@ function ReadOnly({ label, value, hint }: { label: string; value: string; hint: 
 }
 
 /** A number with a slider and a box to type it: label, slider, value with its unit, all on one line. */
-function SliderField({
+export function SliderField({
   id,
   label,
   hint,

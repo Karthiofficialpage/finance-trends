@@ -3,8 +3,9 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 
 import { env } from "./env";
+import { levelBreakQuery } from "./level-break";
 import { createLogger, isNextControlFlow } from "./logger";
-import { type StrategyOpts, x5Query } from "./strategy-url";
+import { lbQuery, type StrategyOpts, x5Query } from "./strategy-url";
 import type {
   Candles,
   ChartCandles,
@@ -13,6 +14,10 @@ import type {
   DayDetail,
   DaysIndex,
   LabEvaluation,
+  LevelBreakDay,
+  LevelBreakParams,
+  LevelBreakPerformance,
+  LevelBreakRules,
   LabResults,
   LiveData,
   MonthSummary,
@@ -129,7 +134,7 @@ export async function getDay(day: string, ruleset: string, opts: StrategyOpts, e
   cacheLife("hours");
   cacheTag(BARS_TAG);
   return get<DayDetail>(
-    `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(opts)}&scalp=${opts.scalp}&v=${engine}`,
+    `/strategy/days/${day}?ruleset=${encodeURIComponent(ruleset)}&${x5Query(opts)}&scalp=${opts.scalp}${lbQuery(opts)}&v=${engine}`,
   );
 }
 
@@ -226,4 +231,37 @@ export async function getChartCandles(query: string): Promise<ChartCandles> {
 /** Chart page: the Insights panel (pivots, returns, volatility, gaps, seasonality). */
 export async function getChartInsights(query: string): Promise<ChartInsights> {
   return request<ChartInsights>("GET", `/chart/insights?${query}`, { cache: "no-store" }, 30_000);
+}
+
+/** Level Break: the rules in plain words, with the chosen numbers filled in. */
+export async function getLevelBreakRules(p: LevelBreakParams): Promise<LevelBreakRules> {
+  "use cache";
+  cacheLife("minutes");
+  return get<LevelBreakRules>(`/level-break/rules?${levelBreakQuery(p)}`);
+}
+
+/** Level Break: one session on the Working Strategy's grid. Expired with the bars by the Data page. */
+export async function getLevelBreakDay(day: string, p: LevelBreakParams): Promise<LevelBreakDay> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(BARS_TAG);
+  return get<LevelBreakDay>(`/level-break/days/${day}?${levelBreakQuery(p)}`);
+}
+
+/** Level Break: the settings replayed over a month, 12 months or every year. */
+export async function getLevelBreakPerformance(
+  day: string,
+  view: PerformanceView,
+  p: LevelBreakParams,
+  cost: number,
+): Promise<LevelBreakPerformance> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(BARS_TAG);
+  return request<LevelBreakPerformance>(
+    "GET",
+    `/level-break/performance?day=${day}&view=${view}&cost=${cost}&${levelBreakQuery(p)}`,
+    {},
+    60_000,
+  );
 }

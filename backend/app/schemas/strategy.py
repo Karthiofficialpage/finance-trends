@@ -130,6 +130,31 @@ class ScalpDayOut(BaseModel):
     net_points: float
 
 
+class LevelBreakTradeOut(BaseModel):
+    side: Side
+    level: float  # the broken level
+    entry_time: int
+    entry_price: float
+    take_profit: float  # T1 target price
+    stop: float | None  # T3 stop-loss price (None when off)
+    exit_time: int
+    exit_price: float
+    outcome: str  # target, stop or eod
+    exit_rule: str  # T1 target, T2 time exit, T3 stop loss, T4 range stop, EOD
+    flip: bool  # against the break: a bet back toward the broken level
+    points: float
+    minutes: int
+
+
+class LevelBreakDayOut(BaseModel):
+    """Level Break (B1-B5, T1-T5) on this day, on the Working Strategy's starting line and grid."""
+
+    anchor: float
+    params: dict[str, str | float | int | bool]  # the settings it ran with
+    trades: list[LevelBreakTradeOut]
+    net_points: float
+
+
 class DayDetail(BaseModel):
     ruleset: str
     tolerance: bool
@@ -144,6 +169,7 @@ class DayDetail(BaseModel):
     skipped: list[SkipOut]
     zones: list[ZoneOut]
     scalp: ScalpDayOut | None = None
+    level_break: LevelBreakDayOut | None = None
     prev_date: date | None
     next_date: date | None
 

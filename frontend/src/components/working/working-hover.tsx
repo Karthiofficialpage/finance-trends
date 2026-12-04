@@ -12,10 +12,14 @@ export function workingCandleModel(day: WorkingDay): CandleModel {
     skipped: day.skipped,
     trades: day.trades.map((t) => ({
       ...t,
-      takeProfitLabel: t.take_profit !== t.target ? "Take-profit (X5)" : "Target (X1)",
+      // Level Break (rule B4) has no close-based stop: only the T3 stop loss (hard_stop), when it is on
+      stop: t.rule === "B4" ? null : t.stop,
+      takeProfitLabel:
+        t.rule === "B4" ? "Target (T1)" : t.take_profit !== t.target ? "Take-profit (X5)" : "Target (X1)",
       stopLabel: "Stop, on close (X2)",
-      hardStopLabel: "Max loss, on touch (X6)",
-      entryTag: t.rule === "E6" ? (t.flip ? "E6 flip" : "E6") : "E1",
+      hardStopLabel: t.rule === "B4" ? "Stop loss, on touch (T3)" : "Max loss, on touch (X6)",
+      entryTag:
+        t.rule === "B4" ? (t.flip ? "B4 back to level" : "B4") : t.rule === "E6" ? (t.flip ? "E6 flip" : "E6") : "E1",
       result: resultOf(t),
       won: t.outcome === "target",
     })),

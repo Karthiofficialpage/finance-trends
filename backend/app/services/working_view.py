@@ -1,8 +1,10 @@
 """Turns the Working Strategy engine (`app.ml.working`) into API responses with plain explanations."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
+from typing import Any
 
 import pandas as pd
 
@@ -435,7 +437,9 @@ def day(store: BarStore, d: date, p: Params) -> WorkingDay:
 
 
 @dataclass(frozen=True, slots=True)
-class _Day:
+class DayResult:
+    """One session's result: what the performance tables add up."""
+
     d: date
     trades: int
     wins: int
@@ -445,14 +449,14 @@ class _Day:
 
 
 @lru_cache(maxsize=100_000)
-def _day_result(store: BarStore, d: date, p: Params) -> _Day:
+def _day_result(store: BarStore, d: date, p: Params) -> DayResult:
     """One session under these settings, cached: the whole history takes a couple of seconds once."""
     bars = store.bars(d)
     s = setup(bars)
     if s is None or s.anchor is None:
-        return _Day(d, 0, 0, 0, 0, 0.0)
+        return DayResult(d, 0, 0, 0, 0, 0.0)
     trades, _ = run(bars, s.anchor, p)
-    return _Day(
+    return DayResult(
         d,
         len(trades),
         sum(t.outcome is Outcome.TARGET for t in trades),
@@ -462,12 +466,14 @@ def _day_result(store: BarStore, d: date, p: Params) -> _Day:
     )
 
 
-def _net(x: _Day, cost: float) -> _Day:
+def _net(x: DayResult, cost: float) -> DayResult:
     """The day after charging `cost` points a trade (brokerage + slippage)."""
-    return _Day(x.d, x.trades, x.wins, x.stops, x.eod, round(x.points - cost * x.trades, 2)) if cost else x
+    return (
+        DayResult(x.d, x.trades, x.wins, x.stops, x.eod, round(x.points - cost * x.trades, 2)) if cost else x
+    )
 
 
-def _row(key: str, label: str, days: list[_Day], before: float) -> PeriodRow:
+def _row(key: str, label: str, days: list[DayResult], before: float) -> PeriodRow:
     trades = sum(x.trades for x in days)
     wins = sum(x.wins for x in days)
     pts = round(sum(x.points for x in days), 2)
@@ -495,6 +501,14 @@ VIEWS = ("month", "months", "years")
 
 def performance(store: BarStore, d: date, view: str, p: Params, cost: float = 0.0) -> WorkingPerformance:
     """The settings replayed over a month (by day), the 12 months to `d` (by month) or every year."""
+    stats = period_stats(store, d, view, lambda x: _day_result(store, x, p), cost)
+    return WorkingPerformance(view=view, cost=cost, params=_params(p), **stats)
+
+
+def period_stats(
+    store: BarStore, d: date, view: str, result: Callable[[date], DayResult], cost: float = 0.0
+) -> dict[str, Any]:
+    """The month / 12 months / years tables for any strategy: `result` replays one session."""
     if view == "month":
         days = [x for x in store.days if (x.year, x.month) == (d.year, d.month)]
         title = d.strftime("%B %Y")
@@ -515,8 +529,8 @@ def performance(store: BarStore, d: date, view: str, p: Params, cost: float = 0.
         def key(x: date) -> tuple[str, str]:
             return str(x.year), str(x.year)
 
-    results = [_net(_day_result(store, x, p), cost) for x in days]
-    groups: dict[str, tuple[str, list[_Day]]] = {}
+    results = [_net(result(x), cost) for x in days]
+    groups: dict[str, tuple[str, list[DayResult]]] = {}
     for r in results:
         k, label = key(r.d)
         groups.setdefault(k, (label, []))[1].append(r)
@@ -536,18 +550,15 @@ def performance(store: BarStore, d: date, view: str, p: Params, cost: float = 0.
     best = max(traded, key=lambda r: r.points, default=None)
     worst = min(traded, key=lambda r: r.points, default=None)
 
-    def one(r: _Day | None) -> PeriodRow | None:
+    def one(r: DayResult | None) -> PeriodRow | None:
         return _row(r.d.isoformat(), r.d.strftime("%a %d %b %Y"), [r], 0.0) if r else None
 
-    empty = _Day(d, 0, 0, 0, 0, 0.0)
-    return WorkingPerformance(
-        view=view,
-        title=title,
-        cost=cost,
-        params=_params(p),
-        rows=rows,
-        total=_row("total", "Total", results or [empty], 0.0),
-        max_drawdown=round(drawdown, 2),
-        best_day=one(best),
-        worst_day=one(worst),
-    )
+    empty = DayResult(d, 0, 0, 0, 0, 0.0)
+    return {
+        "title": title,
+        "rows": rows,
+        "total": _row("total", "Total", results or [empty], 0.0),
+        "max_drawdown": round(drawdown, 2),
+        "best_day": one(best),
+        "worst_day": one(worst),
+    }
