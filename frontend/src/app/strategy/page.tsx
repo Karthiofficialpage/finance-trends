@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { DayPicker } from "@/components/strategy/day-picker";
 import { DayWorkbench } from "@/components/strategy/day-workbench";
+import { LoadingIndicator } from "@/components/strategy/loading-indicator";
 import { RulesetSwitch } from "@/components/strategy/ruleset-switch";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +46,7 @@ function pickSamples(days: string[]): string[] {
 export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
   return (
     <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-6 px-4 py-6 sm:px-6">
+      <LoadingIndicator />
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Strategy replay</h1>
         <p className="max-w-[70ch] text-sm text-muted-foreground">

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { AdoptCurrentButton } from "@/components/lab/adopt-button";
 import { LiveWorkbench } from "@/components/strategy/live";
+import { LoadingIndicator } from "@/components/strategy/loading-indicator";
 import { RulesetSwitch } from "@/components/strategy/ruleset-switch";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,6 +28,7 @@ export const metadata: Metadata = { title: "Live · Trend" };
 export default function LivePage({ searchParams }: PageProps<"/live">) {
   return (
     <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-6 px-4 py-6 sm:px-6">
+      <LoadingIndicator />
       <Suspense fallback={<Skeleton className="h-[700px]" />}>
         <Live searchParams={searchParams} />
       </Suspense>
