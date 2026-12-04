@@ -13,6 +13,11 @@ export type IndicatorId =
   | "psar"
   | "ichimoku"
   | "pivots"
+  | "cpr"
+  | "pdhl"
+  | "orb"
+  | "vwapbands"
+  | "structure"
   | "sr"
   | "patterns"
   | "volume"
@@ -93,6 +98,11 @@ export const CATALOG: IndicatorDef[] = [
   { id: "keltner", name: "Keltner Channels", short: "KC", group: "Bands & channels", pane: false, params: [P("length", "Length"), P("mult", "ATR mult", 0.5, 5, 0.1)], defaults: { length: 20, mult: 2 }, color: "#00897b", about: "An EMA with bands a multiple of ATR away." },
   { id: "donchian", name: "Donchian Channels", short: "DC", group: "Bands & channels", pane: false, params: [P("length", "Length")], defaults: { length: 20 }, color: "#5c6bc0", about: "The highest high and lowest low of the last N candles." },
   { id: "pivots", name: "Pivot points (daily)", short: "Pivots", group: "Levels & patterns", pane: false, params: [{ key: "kind", label: "Type", options: ["classic", "fibonacci", "camarilla"] }], defaults: { kind: "classic" }, color: "#ff9800", about: "Each session's pivot levels from the previous session's high, low and close (intraday charts)." },
+  { id: "cpr", name: "CPR (central pivot range)", short: "CPR", group: "Levels & patterns", pane: false, params: [], defaults: {}, color: "#7e57c2", about: "TC / pivot / BC from the previous session. Price above the CPR leans bullish, below bearish; a narrow CPR often comes before a trending day." },
+  { id: "pdhl", name: "Previous day high / low / close", short: "PDH/PDL", group: "Levels & patterns", pane: false, params: [], defaults: {}, color: "#795548", about: "Yesterday's high, low and close: the levels intraday traders watch for breakouts and rejections." },
+  { id: "orb", name: "Opening range breakout", short: "ORB", group: "Levels & patterns", pane: false, params: [P("minutes", "Minutes", 5, 120, 5)], defaults: { minutes: 15 }, color: "#00897b", about: "The high and low of the first N minutes. A close outside it is the classic opening range breakout." },
+  { id: "vwapbands", name: "VWAP bands (±1σ, ±2σ)", short: "VWAP σ", group: "Bands & channels", pane: false, params: [], defaults: {}, color: "#e91e63", about: "Session VWAP with standard-deviation bands: ±2σ marks stretched moves that often snap back to VWAP." },
+  { id: "structure", name: "Market structure (HH / HL / LH / LL)", short: "Structure", group: "Levels & patterns", pane: false, params: [P("swing", "Swing size", 2, 20)], defaults: { swing: 3 }, color: "#607d8b", about: "Labels each swing: higher highs and higher lows make an uptrend, lower highs and lower lows a downtrend." },
   { id: "sr", name: "Auto support / resistance", short: "S/R", group: "Levels & patterns", pane: false, params: [P("swing", "Swing size", 2, 30), P("levels", "Levels", 1, 12)], defaults: { swing: 5, levels: 6 }, color: "#9c27b0", about: "Prices where several swing highs or lows line up, from the candles in view." },
   { id: "patterns", name: "Candlestick patterns", short: "Patterns", group: "Levels & patterns", pane: false, params: [], defaults: {}, color: "#ff9800", about: "Engulfing, hammer, shooting star, morning / evening star (arrows) and doji (dots), marked on the candles." },
   { id: "volume", name: "Volume", short: "Vol", group: "Volume", pane: false, params: [P("ma", "MA length", 1, 200)], defaults: { ma: 20 }, color: "#787b86", about: "Volume bars under the price (only Investing.com candles carry volume)." },
@@ -204,6 +214,58 @@ export function compute(inst: Instance, bars: Candle[], colors: { up: string; do
         lines: names.map((k) => ({ key: k, label: k, values: series[k], color: color(k), kind: "step" as const, dashed: k !== "P", noScale: true })),
       };
     }
+    case "cpr": {
+      const [tc, p, bc] = ind.cpr(bars);
+      return {
+        lines: [
+          { key: "tc", label: "TC", values: tc, color: c, kind: "step", noScale: true },
+          { key: "p", label: "P", values: p, color: c, kind: "step", width: 2, noScale: true },
+          { key: "bc", label: "BC", values: bc, color: c, kind: "step", noScale: true },
+        ],
+      };
+    }
+    case "pdhl": {
+      const [h, l, cl] = ind.prevDay(bars);
+      return {
+        lines: [
+          { key: "h", label: "PDH", values: h, color: colors.down, kind: "step", dashed: true, noScale: true },
+          { key: "l", label: "PDL", values: l, color: colors.up, kind: "step", dashed: true, noScale: true },
+          { key: "c", label: "PDC", values: cl, color: c, kind: "step", dashed: true, noScale: true },
+        ],
+      };
+    }
+    case "orb": {
+      const o = ind.openingRange(bars, n(p.minutes, 15));
+      return {
+        lines: [
+          { key: "h", label: "OR high", values: o.hi, color: colors.up, kind: "step", width: 2 },
+          { key: "l", label: "OR low", values: o.lo, color: colors.down, kind: "step", width: 2 },
+        ],
+      };
+    }
+    case "vwapbands": {
+      const v = ind.vwapBands(bars);
+      return {
+        lines: [
+          { key: "u2", label: "+2σ", values: v.u2, color: c, dashed: true, noScale: true },
+          { key: "u1", label: "+1σ", values: v.u1, color: c, dashed: true, noScale: true },
+          { key: "m", label: "VWAP", values: v.mid, color: c, width: 2 },
+          { key: "l1", label: "−1σ", values: v.l1, color: c, dashed: true, noScale: true },
+          { key: "l2", label: "−2σ", values: v.l2, color: c, dashed: true, noScale: true },
+        ],
+      };
+    }
+    case "structure":
+      return {
+        lines: [],
+        markers: ind.structure(bars, n(p.swing, 3)).map((x) => ({
+          time: x.time,
+          text: x.label,
+          above: x.high,
+          color: x.label === "HH" || x.label === "HL" ? colors.up : x.label === "LH" || x.label === "LL" ? colors.down : colors.muted,
+          shape: "circle" as const,
+        })),
+      };
     case "sr": {
       const levels = ind.supportResistance(bars, n(p.swing, 5), n(p.levels, 6));
       return {

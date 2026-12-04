@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { technicalSummary, type Verdict } from "@/lib/chart/indicators";
 import { price } from "@/lib/format";
+import type { Advice, Check } from "@/lib/chart/advisor";
 import type { ChartStrategy } from "@/lib/chart/strategy-view";
 import type { Candles, ChartBar, ChartInsights } from "@/lib/types";
 
@@ -18,6 +20,7 @@ type Props = {
   candles: Candles;
   tf: string;
   strategy: ChartStrategy | null;
+  advice: Advice | { ok: false; message: string };
   strategyMode: StrategyMode;
   replayOn: boolean;
 };
@@ -379,17 +382,164 @@ function Strategy({ v, mode, replayOn }: { v: ChartStrategy | null; mode: Strate
   );
 }
 
-/** The panel beside the chart: Insights from the whole history, a technical summary of the loaded candles, the strategy's day. */
-export function SidePanel({ tab, onTab, bars, candles, tf, strategy, strategyMode, replayOn }: Props) {
+const GROUPS: Check["group"][] = ["Strategy", "Trend", "Momentum", "Levels", "Mean reversion", "Pattern"];
+
+function Advisor({ a, tf, replayOn }: { a: Props["advice"]; tf: string; replayOn: boolean }) {
+  if (!a.ok) return <p className="p-3 text-sm text-muted-foreground">{a.message}</p>;
+  const pos = (a.score + 100) / 2;
+  const scoreTone = a.score >= 15 ? "text-up" : a.score <= -15 ? "text-down" : "text-muted-foreground";
   return (
-    <aside className="hidden w-[320px] shrink-0 flex-col overflow-hidden rounded-lg border bg-card lg:flex">
+    <div>
+      <Section title={`Advisor · ${tf} candles${replayOn ? " · at the replay cut" : ""}`}>
+        <div className="flex items-baseline justify-between">
+          <span className={cn("text-lg font-semibold", scoreTone)}>{a.bias}</span>
+          <span className={cn("font-mono text-sm tabular-nums", scoreTone)}>
+            {a.score > 0 ? "+" : ""}
+            {a.score}
+          </span>
+        </div>
+        <div className="relative my-1.5 h-2 rounded-full bg-gradient-to-r from-down/70 via-muted to-up/70">
+          <div className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground shadow" style={{ left: `${pos}%` }} />
+        </div>
+        <div className="flex justify-between text-[10px] text-muted-foreground">
+          <span>Bearish</span>
+          <span>Neutral</span>
+          <span>Bullish</span>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1 text-[11px]">
+          <span className="rounded bg-muted px-1.5 py-0.5">Confidence: {a.confidence}</span>
+          <span className="rounded bg-muted px-1.5 py-0.5" title={a.regime.detail}>
+            {a.regime.label}
+          </span>
+          <span className="rounded bg-muted px-1.5 py-0.5">ATR {price(a.atr)}</span>
+        </div>
+        <p className="mt-2 text-sm leading-snug">{a.headline}</p>
+        <p className="mt-1 text-[11px] text-muted-foreground">{a.regime.detail}</p>
+      </Section>
+
+      {a.scenarios.length > 0 && (
+        <Section title="Scenarios" note="Triggers on a candle close. Stop: the broken level (strategy) or 1 ATR past the trigger.">
+          <div className="flex flex-col gap-1.5">
+            {a.scenarios.map((sc) => (
+              <div key={sc.side} className="flex flex-col gap-1.5 rounded-lg bg-muted/40 p-2.5 text-xs ring-1 ring-foreground/5">
+                <div className="flex items-start gap-2">
+                  <Badge variant="outline" className={cn("shrink-0", sc.side === "up" ? "border-up/40 text-up" : "border-down/40 text-down")}>
+                    {sc.side === "up" ? "Long" : "Short"}
+                  </Badge>
+                  <span className="leading-snug font-medium">If {sc.triggerLabel}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1 font-mono tabular-nums">
+                  <span>
+                    <span className="text-muted-foreground">TP </span>
+                    {price(sc.target)}
+                  </span>
+                  <span>
+                    <span className="text-muted-foreground">SL </span>
+                    {price(sc.stop)}
+                  </span>
+                  <span>
+                    <span className="text-muted-foreground">R:R </span>
+                    {sc.rr.toFixed(1)}
+                  </span>
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  {pts(sc.trigger - a.close)} pts from the last close · target: {sc.targetLabel}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      <Section title="Key levels">
+        {a.above
+          .slice()
+          .reverse()
+          .map((l) => (
+            <div key={`a${l.price}`} className="grid grid-cols-[1fr_auto_64px] gap-2 py-0.5 text-xs">
+              <span className="truncate text-muted-foreground" title={l.label}>
+                {l.label}
+              </span>
+              <span className="font-mono text-down tabular-nums">{price(l.price)}</span>
+              <span className="text-right font-mono text-muted-foreground tabular-nums">+{price(l.dist)}</span>
+            </div>
+          ))}
+        <div className="my-1 grid grid-cols-[1fr_auto] gap-2 rounded bg-muted px-1.5 py-0.5 text-xs font-semibold">
+          <span>Last close</span>
+          <span className="font-mono tabular-nums">{price(a.close)}</span>
+        </div>
+        {a.below.map((l) => (
+          <div key={`b${l.price}`} className="grid grid-cols-[1fr_auto_64px] gap-2 py-0.5 text-xs">
+            <span className="truncate text-muted-foreground" title={l.label}>
+              {l.label}
+            </span>
+            <span className="font-mono text-up tabular-nums">{price(l.price)}</span>
+            <span className="text-right font-mono text-muted-foreground tabular-nums">−{price(l.dist)}</span>
+          </div>
+        ))}
+      </Section>
+
+      {GROUPS.map((g) => {
+        const list = a.checks.filter((c) => c.group === g);
+        if (!list.length) return null;
+        return (
+          <Section key={g} title={g}>
+            {list.map((c) => (
+              <div key={c.name} className="border-b py-1.5 text-xs last:border-b-0">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white",
+                      c.dir > 0 ? "bg-up" : c.dir < 0 ? "bg-down" : "bg-muted-foreground/60",
+                    )}
+                  >
+                    {c.dir > 0 ? "▲" : c.dir < 0 ? "▼" : "•"}
+                  </span>
+                  <span className="font-medium">{c.name}</span>
+                  {c.weight > 0 && <span className="ml-auto text-[10px] text-muted-foreground">weight {c.weight.toFixed(1)}</span>}
+                </div>
+                <p className="mt-0.5 text-muted-foreground">{c.detail}</p>
+                {c.evidence && (
+                  <p className="mt-0.5 text-[10px]">
+                    <span className={c.evidence.up >= 55 ? "text-up" : c.evidence.up <= 45 ? "text-down" : "text-muted-foreground"}>
+                      Higher {a.horizon} candles later {c.evidence.up}% of the time
+                    </span>
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · avg {pts(c.evidence.avg)} pts · {c.evidence.n.toLocaleString()} cases in the loaded candles
+                    </span>
+                  </p>
+                )}
+              </div>
+            ))}
+          </Section>
+        );
+      })}
+      <p className="px-3 pb-3 text-[11px] text-muted-foreground">
+        A reading of past candles with well-known methods, not trading advice. Evidence counts come from the candles loaded in the chart;
+        load more history for more cases. Use Replay to check how a reading played out.
+      </p>
+    </div>
+  );
+}
+
+const pts = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${price(Math.abs(n))}`;
+
+/** The panel beside the chart: Insights from the whole history, a technical summary of the loaded candles, the strategy's day. */
+export function SidePanel({ tab, onTab, bars, candles, tf, strategy, advice, strategyMode, replayOn }: Props) {
+  return (
+    <aside className="hidden w-[320px] shrink-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 lg:flex">
       <Tabs value={tab} onValueChange={onTab} className="flex min-h-0 flex-1 flex-col gap-0">
-        <TabsList className="m-2 grid w-auto grid-cols-3">
+        <TabsList className="m-2 grid w-auto grid-cols-4">
+          <TabsTrigger value="advisor">Advisor</TabsTrigger>
           <TabsTrigger value="insights">Insights</TabsTrigger>
           <TabsTrigger value="technicals">Technicals</TabsTrigger>
           <TabsTrigger value="strategy">Strategy</TabsTrigger>
         </TabsList>
         <div className="h-[calc(100vh-235px)] min-h-[440px] overflow-y-auto">
+          <TabsContent value="advisor">
+            <Advisor a={advice} tf={tf} replayOn={replayOn} />
+          </TabsContent>
           <TabsContent value="insights">
             <Insights candles={candles} />
           </TabsContent>

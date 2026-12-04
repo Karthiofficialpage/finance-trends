@@ -67,6 +67,12 @@ export type Settings = {
   layers: StrategyLayers;
   panel: boolean;
   tab: string;
+  /** the candle card under the cursor */
+  card: boolean;
+  /** the Advisor's BUY / SELL setups drawn on the chart */
+  orders: boolean;
+  /** the trades table and day / month results under the chart */
+  results: boolean;
 };
 
 export const DEFAULTS: Settings = {
@@ -86,7 +92,10 @@ export const DEFAULTS: Settings = {
   opts: DEFAULT_OPTS,
   layers: { skips: false, zones: true, scalp: false, bands: true },
   panel: true,
-  tab: "insights",
+  tab: "advisor",
+  card: true,
+  orders: true,
+  results: true,
 };
 
 const KEY = "trend.chart.v1";

@@ -505,3 +505,127 @@ export function technicalSummary(b: Candle[]) {
     counts: { buy: ob + mb, sell: os + ms, neutral: valid(osc) + valid(mas) - ob - mb - os - ms },
   };
 }
+
+// ---- session levels: previous day, CPR, opening range, VWAP bands -------------------------------
+
+/** One value per bar from each session's previous session (NaN on the first session and on each session's last bar, so days don't join). */
+function perSession(b: Candle[], f: (prev: DayBar, day: DayBar) => number[]): Line[] {
+  const days = sessions(b);
+  const n = f(days[0] ?? { day: 0, start: 0, end: 0, open: 0, high: 0, low: 0, close: 0 }, days[0] ?? { day: 0, start: 0, end: 0, open: 0, high: 0, low: 0, close: 0 }).length;
+  const out: Line[] = Array.from({ length: n }, () => NaNs(b.length));
+  let di = 0;
+  for (let i = 0; i < b.length; i++) {
+    const d = dayOf(b[i].time);
+    while (di < days.length && days[di].day < d) di++;
+    if (di === 0) continue;
+    const lastOfDay = i + 1 >= b.length || dayOf(b[i + 1].time) !== d;
+    if (lastOfDay) continue;
+    const v = f(days[di - 1], days[di]);
+    for (let k = 0; k < n; k++) out[k][i] = v[k];
+  }
+  return out;
+}
+
+/** Previous session's high, low and close. */
+export const prevDay = (b: Candle[]) => perSession(b, (p) => [p.high, p.low, p.close]);
+
+/** Central Pivot Range from the previous session: [TC, P, BC]. A narrow CPR often comes before a trending day. */
+export function cpr(b: Candle[]) {
+  return perSession(b, (p) => {
+    const pivot = (p.high + p.low + p.close) / 3;
+    const bc = (p.high + p.low) / 2;
+    const tc = 2 * pivot - bc;
+    return [Math.max(tc, bc), pivot, Math.min(tc, bc)];
+  });
+}
+
+/** Opening range: the high and low of each session's first `minutes`, drawn once the range is complete. */
+export function openingRange(b: Candle[], minutes: number) {
+  const hi = NaNs(b.length);
+  const lo = NaNs(b.length);
+  let day = -1;
+  let start = 0;
+  let h = -Infinity;
+  let l = Infinity;
+  for (let i = 0; i < b.length; i++) {
+    const x = b[i];
+    const d = dayOf(x.time);
+    if (d !== day) {
+      day = d;
+      start = x.time;
+      h = -Infinity;
+      l = Infinity;
+    }
+    const lastOfDay = i + 1 >= b.length || dayOf(b[i + 1].time) !== d;
+    if (x.time < start + minutes * 60) {
+      h = Math.max(h, x.high);
+      l = Math.min(l, x.low);
+      continue;
+    }
+    if (lastOfDay || !Number.isFinite(h)) continue;
+    hi[i] = h;
+    lo[i] = l;
+  }
+  return { hi, lo };
+}
+
+/** Session VWAP with ±1 and ±2 standard-deviation bands. */
+export function vwapBands(b: Candle[]) {
+  const mid = NaNs(b.length);
+  const u1 = NaNs(b.length);
+  const l1 = NaNs(b.length);
+  const u2 = NaNs(b.length);
+  const l2 = NaNs(b.length);
+  let day = -1;
+  let w = 0;
+  let pv = 0;
+  let pv2 = 0;
+  for (let i = 0; i < b.length; i++) {
+    const x = b[i];
+    const d = dayOf(x.time);
+    if (d !== day) {
+      day = d;
+      w = pv = pv2 = 0;
+    }
+    const v = x.volume && x.volume > 0 ? x.volume : 1;
+    const tp = (x.high + x.low + x.close) / 3;
+    w += v;
+    pv += tp * v;
+    pv2 += tp * tp * v;
+    const m = pv / w;
+    const sd = Math.sqrt(Math.max(0, pv2 / w - m * m));
+    mid[i] = m;
+    u1[i] = m + sd;
+    l1[i] = m - sd;
+    u2[i] = m + 2 * sd;
+    l2[i] = m - 2 * sd;
+  }
+  return { mid, u1, l1, u2, l2 };
+}
+
+export type Swing = { i: number; time: number; price: number; high: boolean; label: "HH" | "HL" | "LH" | "LL" | "H" | "L" };
+
+/** Swing highs / lows (`n` candles each side), labelled against the previous swing of the same kind. */
+export function structure(b: Candle[], n = 3): Swing[] {
+  const out: Swing[] = [];
+  let lastH: number | null = null;
+  let lastL: number | null = null;
+  for (let i = n; i < b.length - n; i++) {
+    let isH = true;
+    let isL = true;
+    for (let j = i - n; j <= i + n; j++) {
+      if (j === i) continue;
+      if (b[j].high >= b[i].high) isH = false;
+      if (b[j].low <= b[i].low) isL = false;
+    }
+    if (isH) {
+      out.push({ i, time: b[i].time, price: b[i].high, high: true, label: lastH === null ? "H" : b[i].high > lastH ? "HH" : "LH" });
+      lastH = b[i].high;
+    }
+    if (isL) {
+      out.push({ i, time: b[i].time, price: b[i].low, high: false, label: lastL === null ? "L" : b[i].low > lastL ? "HL" : "LL" });
+      lastL = b[i].low;
+    }
+  }
+  return out;
+}

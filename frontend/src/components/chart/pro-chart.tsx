@@ -45,6 +45,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -56,6 +60,8 @@ import {
 import { chartTheme, readPalette } from "@/components/strategy/strategy-chart";
 import { type Instance, type Output, DEF, compute, label } from "@/lib/chart/catalog";
 import { type Drawing, type Overlay, type Point, type Tool, DrawingLayer, TOOLS } from "@/lib/chart/drawings";
+import { advise } from "@/lib/chart/advisor";
+import * as ind from "@/lib/chart/indicators";
 import { type Candle, heikinAshi } from "@/lib/chart/indicators";
 import { price as fmtPrice } from "@/lib/format";
 import { type ChartStrategy, fromRules, fromWorking } from "@/lib/chart/strategy-view";
@@ -66,7 +72,9 @@ import { type AlertPrefs, AlertPrefsRow, AlertStack, DEFAULT_PREFS, useAlertDeli
 import { CANDLE_SETS, WORKING_DEFAULTS, workingSearch } from "@/lib/working";
 import { cn } from "@/lib/utils";
 
+import { type CandleContext, CandleCard } from "./candle-card";
 import { IndicatorPicker } from "./indicator-picker";
+import { ResultsPanel } from "./results-panel";
 import { type RuleSetChoice, StrategyMenu } from "./strategy-menu";
 import { SidePanel } from "./side-panel";
 import { DrawingRail } from "./drawing-rail";
@@ -160,7 +168,7 @@ const points = (bars: Candle[], values: number[], colors?: string[]) =>
       : { time: b.time as Time },
   );
 
-type Legend = { index: number } | null;
+type Legend = { index: number; right: boolean } | null;
 type ReplayState = { phase: "off" | "pick" | "on"; cut: number | null; playing: boolean; speed: number };
 
 /** Bar Replay speeds, in candles a second. */
@@ -192,6 +200,8 @@ export function ProChart() {
   const [strategyError, setStrategyError] = useState<string | null>(null);
   const [replay, setReplay] = useState<ReplayState>({ phase: "off", cut: null, playing: false, speed: 2 });
   const [prefs, setPrefs] = useState<AlertPrefs>(DEFAULT_PREFS);
+  /** the trade picked in the trades table (its number on the chart), highlighted and zoomed to */
+  const [selectedTrade, setSelectedTrade] = useState<number | null>(null);
   const [range, setRange] = useState<string | null>(null);
   const [goto, setGoto] = useState("");
 
@@ -337,7 +347,9 @@ export function ProChart() {
         if (b[mid].time <= t) lo = mid;
         else hi = mid - 1;
       }
-      setLegend((l) => (l?.index === lo ? l : { index: lo }));
+      // the candle card sits on the side away from the cursor, so it never covers the candle
+      const right = (param.point?.x ?? 0) < (box.current?.clientWidth ?? 0) * 0.55;
+      setLegend((l) => (l?.index === lo && l.right === right ? l : { index: lo, right }));
     });
 
     ch.timeScale().subscribeVisibleLogicalRangeChange((r) => {
@@ -563,6 +575,41 @@ export function ProChart() {
     return null;
   }, [s.strat, strategyOk, workingDay, ruleDay, rulesets, cutEnd, alertFilter]);
 
+  // per-candle readings for the candle card, and the Advisor on the candles shown (the replay cut included)
+  const isIntraday = intraday(s.tf);
+  const candleCtx: CandleContext = useMemo(() => {
+    const closes = shown.map((b) => b.close);
+    const [pdh, pdl] = isIntraday ? ind.prevDay(shown) : [[], []];
+    return {
+      ema20: ind.ema(closes, 20),
+      vwap: ind.vwap(shown),
+      atr: ind.atr(shown, 14),
+      rsi: ind.rsi(shown, 14),
+      volAvg: ind.sma(shown.map((b) => b.volume ?? 0), 20),
+      patterns: new Map(ind.patterns(shown).map((p) => [p.time, p.name])),
+      pdh,
+      pdl,
+    };
+  }, [shown, isIntraday]);
+  const advice = useMemo(() => advise(shown, isIntraday, view), [shown, isIntraday, view]);
+
+  const resultsQuery =
+    s.strat === "rules" ? `mode=rules&${strategyHref(null, s.ruleset, s.opts).split("?")[1]}` : s.strat === "working" ? `mode=working&candles=${workingCandles}` : null;
+
+  // a trade picked in the results table: highlight it and zoom to it; a new day clears the pick
+  const viewDate = view?.date;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the pick belongs to one day
+    setSelectedTrade(null);
+  }, [viewDate]);
+  useEffect(() => {
+    const t = selectedTrade !== null ? view?.trades[selectedTrade - 1] : undefined;
+    if (!t) return;
+    const pad = Math.max(tfMin, 1) * 60 * 25;
+    chart.current?.timeScale().setVisibleRange({ from: (t.entry_time - pad) as Time, to: ((t.exit_time ?? t.entry_time) + pad) as Time });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- zoom only when the pick changes
+  }, [selectedTrade]);
+
   // replay alerts: a candle played forward raises its BUY / SELL cards (as on the Strategy replay page)
   const { cards, setCards, recent, setRecent, deliver, dismiss } = useAlertDelivery(prefs);
   const tracker = useRef(new AlertTracker());
@@ -603,57 +650,58 @@ export function ProChart() {
     for (const out of outputs.values())
       for (const x of out.markers ?? []) push(x.time, { position: x.above ? "aboveBar" : "belowBar", shape: x.shape, color: x.color, text: x.text, size: 0.6 });
 
-    const ov: Overlay = { segments: [], bands: [] };
+    const ov: Overlay = { segments: [], bands: [], grid: null };
     const v = view;
-    if (v && v.levels.length) {
-      const { from, to } = v;
-      for (const L of v.levels) {
-        if (s.layers.bands)
-          ov.bands.push({ from, to, top: L.price + v.band, bottom: L.price - v.band, color: L.start ? "rgba(255,152,0,0.10)" : "rgba(41,98,255,0.06)" });
-        ov.segments.push({ from, to, price: L.price, color: L.start ? palette.anchor : palette.level, dash: !L.start, width: L.start ? 2 : 1, label: L.start ? `Start ${fmtPrice(L.price)}` : fmtPrice(L.price) });
-      }
+    if (v && v.anchor !== null && v.levels.length) {
+      // like the extension: every level across the visible prices, from the session's first candle to
+      // the right edge (to the session's close once later days are on the chart)
+      const lastShown = shown[shown.length - 1]?.time ?? 0;
+      ov.grid = {
+        from: v.from,
+        to: lastShown > v.sessionEnd ? v.sessionEnd : Infinity,
+        anchor: v.anchor,
+        step: v.grid,
+        band: v.band,
+        startLabel: v.anchorSource,
+        showBands: s.layers.bands,
+        colors: { level: palette.level, anchor: palette.anchor, zone: palette.zone, edge: palette.zoneEdge, text: palette.muted },
+      };
     }
     if (v) {
       if (s.layers.zones)
         for (const z of v.zones)
           ov.bands.push({ from: z.from, to: Math.max(z.to, z.from + 60), top: z.top, bottom: z.bottom, color: z.kind === "resistance" ? "rgba(242,54,69,0.14)" : "rgba(8,153,129,0.14)" });
-      const tradeMarks = (list2: typeof v.trades, scalp: boolean) => {
-        for (const t of list2) {
-          const end = t.exit_time ?? v.to;
-          const last = t.exit_price ?? shown[shown.length - 1]?.close ?? t.entry_price;
-          const col = (t.points ?? 0) >= 0 ? palette.up : palette.down;
-          ov.segments.push({ from: t.entry_time, to: end, price: t.take_profit, color: palette.up, dash: true });
-          ov.segments.push({ from: t.entry_time, to: end, price: t.stop, color: palette.down, dash: true });
-          ov.segments.push({ from: t.entry_time, to: end, price: t.entry_price, to_price: last, color: scalp ? palette.scalp : col, width: 2, dash: t.exit_time === null });
-          const tag = scalp ? "Scalp " : "";
-          push(t.entry_time, {
-            position: t.side === "up" ? "belowBar" : "aboveBar",
-            shape: t.side === "up" ? "arrowUp" : "arrowDown",
-            color: scalp ? palette.scalp : t.side === "up" ? palette.up : palette.down,
-            text: `${tag}${t.side === "up" ? "BUY" : "SELL"} ${fmtPrice(t.entry_price)}`,
-          });
-          if (t.exit_time !== null)
-            push(t.exit_time, {
-              position: t.side === "up" ? "aboveBar" : "belowBar",
-              shape: "circle",
-              color: col,
-              text: `${tag}${t.outcome === "target" ? "Target" : t.outcome === "eod" ? "Close" : "Stop"} ${(t.points ?? 0) >= 0 ? "+" : "−"}${fmtPrice(Math.abs(t.points ?? 0))}`,
-            });
-        }
-      };
-      tradeMarks(v.trades, false);
-      if (s.layers.scalp) {
-        if (v.scalpRange) ov.bands.push({ ...v.scalpRange, color: "rgba(156,39,176,0.08)" });
-        tradeMarks(v.scalp, true);
-      }
+      const toOverlay = (list2: typeof v.trades, scalp: boolean, start: number) =>
+        list2.map((t, k) => ({
+          n: start + k,
+          side: t.side,
+          entry_time: t.entry_time,
+          entry_price: t.entry_price,
+          level: t.level,
+          exit_time: t.exit_time,
+          exit_price: t.exit_price,
+          take_profit: t.take_profit,
+          stop: t.stop,
+          outcome: t.outcome,
+          points: t.points,
+          tag: scalp ? "scalp" : t.rule === "E1" ? `${t.side === "up" ? "+" : "−"}${Math.abs(t.entry_price - t.level).toFixed(2)}` : t.rule,
+          scalp,
+        }));
+      ov.trades = [...toOverlay(v.trades, false, 1), ...(s.layers.scalp ? toOverlay(v.scalp, true, v.trades.length + 1) : [])];
+      if (s.layers.scalp && v.scalpRange) ov.bands.push({ ...v.scalpRange, color: "rgba(156,39,176,0.08)" });
       if (s.layers.skips)
         for (const k of v.skips) push(k.time, { position: k.side === "up" ? "belowBar" : "aboveBar", shape: "square", color: palette.muted, text: `skip ${k.rule}`, size: 0.5 });
     }
+    // the Advisor's pending orders: green BUY / red SELL setups from the last candle to the right edge
+    if (s.orders && advice.ok && shown.length && (!v || !v.trades.some((t) => t.exit_time === null)))
+      ov.orders = advice.scenarios.map((sc) => ({ side: sc.side, from: shown[shown.length - 1].time, trigger: sc.trigger, target: sc.target, stop: sc.stop, rr: sc.rr }));
+    ov.selected = selectedTrade;
+    ov.colors = { up: palette.up, down: palette.down, eod: palette.eod, fg: palette.fg, panel: palette.panel, scalp: palette.scalp, muted: palette.muted };
     list.sort((a, b) => (a.time as number) - (b.time as number));
     mk.setMarkers(list);
     lyr.overlay = ov;
     lyr.update();
-  }, [outputs, view, shown, s.layers, palette, s.type]);
+  }, [outputs, view, shown, s.layers, s.orders, advice, selectedTrade, palette, s.type]);
 
   // ---- Bar Replay (TradingView-style): cut the chart at a candle, then play it forward candle by candle
   const cutIndex = (cut: number | null) => {
@@ -993,9 +1041,9 @@ export function ProChart() {
     }
   };
 
-  const goToDate = async () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(goto)) return;
-    const t = Date.UTC(+goto.slice(0, 4), +goto.slice(5, 7) - 1, +goto.slice(8, 10)) / 1000;
+  const goToDate = async (date: string = goto) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const t = Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 1000;
     const span = intraday(s.tf) ? 86_400 : 86_400 * 120;
     const want = { from: t - (intraday(s.tf) ? 0 : span), to: t + span };
     const first = barsRef.current[0]?.time;
@@ -1029,7 +1077,7 @@ export function ProChart() {
   return (
     <div ref={wrap} className="flex min-h-0 flex-col gap-2 bg-background">
       {/* ---- top toolbar */}
-      <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-card px-2 py-1.5 text-sm">
+      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-card ring-1 ring-foreground/10 px-2 py-1.5 text-sm">
         <span className="px-1.5 font-semibold">NIFTY 50</span>
         <span className="mr-1 text-xs text-muted-foreground">NSE · IST</span>
         <div className="mx-1 h-5 w-px bg-border" />
@@ -1168,7 +1216,7 @@ export function ProChart() {
         />
 
         {/* ---- chart */}
-        <div className="relative min-w-0 flex-1 overflow-hidden rounded-lg border bg-card">
+        <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
           <div className="pointer-events-none absolute top-2 left-3 z-10 flex max-w-[calc(100%-90px)] flex-col gap-0.5 text-xs">
             <div className="flex flex-wrap items-center gap-x-2 font-mono">
               <span className="font-sans font-semibold">NIFTY 50 · {tfInfo?.label}</span>
@@ -1229,8 +1277,34 @@ export function ProChart() {
                 </span>
               </div>
             )}
+            {advice.ok && (
+              <button
+                type="button"
+                className="pointer-events-auto w-fit font-sans hover:underline"
+                onClick={() => update({ panel: true, tab: "advisor" })}
+                title={advice.headline}
+              >
+                <span className="text-muted-foreground">Advisor </span>
+                <span className={cn("font-semibold", advice.score >= 15 ? "text-up" : advice.score <= -15 ? "text-down" : "text-muted-foreground")}>
+                  {advice.bias} {advice.score > 0 ? "+" : ""}
+                  {advice.score}
+                </span>
+                <span className="text-muted-foreground"> · {advice.regime.label}</span>
+              </button>
+            )}
             {s.strat !== "off" && strategyError && <div className="font-sans text-down">{strategyError}</div>}
           </div>
+          {s.card && legend && shown[li] && (
+            <CandleCard
+              bars={shown}
+              index={li}
+              ctx={candleCtx}
+              strategy={view}
+              intraday={isIntraday}
+              tfLabel={TIMEFRAMES.find((t) => t.id === s.tf)?.label ?? s.tf}
+              side={legend.right ? "right" : "left"}
+            />
+          )}
           {replay.phase === "pick" && (
             <div className="absolute top-2 left-1/2 z-10 -translate-x-1/2 rounded-md bg-primary px-2.5 py-1 text-xs text-primary-foreground shadow">
               Bar Replay: click the candle to start from · Esc to cancel
@@ -1242,7 +1316,7 @@ export function ProChart() {
             />
           )}
           {replay.phase === "on" && (
-            <div className="absolute bottom-10 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border bg-card px-1.5 py-1 text-xs shadow-lg">
+            <div className="absolute bottom-10 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl bg-card ring-1 ring-foreground/10 px-1.5 py-1 text-xs shadow-lg">
               <Button size="icon-sm" variant="ghost" onClick={startPick} title="Pick another start candle" aria-label="Pick another start candle">
                 <ScissorsIcon />
               </Button>
@@ -1267,18 +1341,19 @@ export function ProChart() {
               <Button size="icon-sm" variant="ghost" onClick={() => stepReplay(10)} title="Forward 10 candles (no alerts)" aria-label="Forward 10 candles">
                 <SkipForwardIcon />
               </Button>
-              <select
-                className="mx-1 h-7 rounded border bg-background px-1"
+              <NativeSelect
+                size="sm"
+                className="mx-1 w-32 text-xs"
                 value={replay.speed}
                 onChange={(e) => setReplay((r) => ({ ...r, speed: Number(e.target.value) }))}
                 aria-label="Replay speed"
               >
                 {SPEEDS.map((v) => (
-                  <option key={v} value={v}>
+                  <NativeSelectOption key={v} value={v}>
                     {v} candle{v === 1 ? "" : "s"}/s
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
               <span className="px-1 font-mono whitespace-nowrap tabular-nums">{replay.cut !== null ? timeStr(replay.cut, s.tf) : ""}</span>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -1326,6 +1401,7 @@ export function ProChart() {
             candles={s.candles}
             tf={s.tf}
             strategy={view}
+            advice={advice}
             strategyMode={s.strat}
             replayOn={replayOn}
           />
@@ -1333,7 +1409,7 @@ export function ProChart() {
       </div>
 
       {/* ---- bottom bar */}
-      <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-card px-2 py-1 text-xs">
+      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-card ring-1 ring-foreground/10 px-2 py-1 text-xs">
         {RANGES.map((r) => (
           <Button key={r.id} size="xs" variant={range === r.id ? "secondary" : "ghost"} onClick={() => pickRange(r.id)}>
             {r.label}
@@ -1347,17 +1423,17 @@ export function ProChart() {
             void goToDate();
           }}
         >
-          <label className="text-muted-foreground" htmlFor="goto">
+          <Label className="text-xs font-normal text-muted-foreground" htmlFor="goto">
             Go to
-          </label>
-          <input
+          </Label>
+          <Input
             id="goto"
             type="date"
             value={goto}
             onChange={(e) => setGoto(e.target.value)}
             min={meta?.first_day ?? undefined}
             max={meta?.last_day ?? undefined}
-            className="h-6 rounded border bg-background px-1"
+            className="h-7 w-36 text-xs"
           />
           <Button size="xs" variant="outline" type="submit">
             Go
@@ -1365,6 +1441,22 @@ export function ProChart() {
         </form>
         <Button size="xs" variant={s.log ? "secondary" : "ghost"} onClick={() => update({ log: !s.log })} aria-pressed={s.log}>
           log
+        </Button>
+        <Separator orientation="vertical" className="mx-1 h-4" />
+        <Button size="xs" variant={s.card ? "secondary" : "ghost"} onClick={() => update({ card: !s.card })} aria-pressed={s.card} title="Show the candle card under the cursor">
+          Candle card
+        </Button>
+        <Button
+          size="xs"
+          variant={s.orders ? "secondary" : "ghost"}
+          onClick={() => update({ orders: !s.orders })}
+          aria-pressed={s.orders}
+          title="Draw the Advisor's BUY / SELL setups (trigger, take-profit, stop) on the chart"
+        >
+          Order lines
+        </Button>
+        <Button size="xs" variant={s.results ? "secondary" : "ghost"} onClick={() => update({ results: !s.results })} aria-pressed={s.results} title="Trades, month and year results under the chart">
+          Results
         </Button>
         <span className="ml-auto text-muted-foreground">
           {bars.length.toLocaleString()} of {meta?.total.toLocaleString() ?? "–"} candles loaded
@@ -1384,6 +1476,20 @@ export function ProChart() {
           </Link>
         )}
       </div>
+      {s.results && (
+        <ResultsPanel
+          strategy={view}
+          query={resultsQuery}
+          replayOn={replayOn}
+          selected={selectedTrade}
+          onSelect={setSelectedTrade}
+          onDay={(d) => {
+            if (replayOn) exitReplay();
+            setGoto(d);
+            void goToDate(d);
+          }}
+        />
+      )}
     </div>
   );
 }

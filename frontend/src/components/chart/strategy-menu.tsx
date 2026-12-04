@@ -3,6 +3,11 @@
 import { ChevronDownIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   CONFIRM_CHOICES,
@@ -20,7 +25,6 @@ import {
 } from "@/lib/strategy-url";
 import { MAX_ENTRY_DISTANCE, MAX_LOSS, MAX_OPENING_WATCH, MAX_TARGET_TOLERANCE, MAX_TRADES_PER_DAY } from "@/lib/trend-core/strategy";
 import type { ConfirmMode } from "@/lib/trend-core/strategy";
-import { cn } from "@/lib/utils";
 
 import type { StrategyLayers, StrategyMode } from "./settings";
 
@@ -39,10 +43,12 @@ type Props = {
 
 function Check({ id, label, hint, checked, onChange }: { id: string; label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label htmlFor={id} className="flex cursor-pointer items-start gap-2 py-0.5" title={hint}>
-      <input id={id} type="checkbox" className="mt-0.5" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>{label}</span>
-    </label>
+    <div className="flex items-start gap-2 py-1" title={hint}>
+      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+      <Label htmlFor={id} className="text-xs leading-4 font-normal">
+        {label}
+      </Label>
+    </div>
   );
 }
 
@@ -69,13 +75,17 @@ function Num({
   blank?: boolean;
 }) {
   return (
-    <label htmlFor={id} className="flex items-center justify-between gap-2 py-0.5">
-      <span>{label}</span>
+    <div className="flex items-center justify-between gap-2 py-0.5">
+      {label && (
+        <Label htmlFor={id} className="text-xs font-normal">
+          {label}
+        </Label>
+      )}
       <span className="flex items-center gap-1 text-muted-foreground">
-        <input
+        <Input
           id={id}
           type="number"
-          className="h-6 w-16 rounded border bg-background px-1 text-right text-foreground"
+          className="h-7 w-[4.5rem] text-right text-xs tabular-nums"
           min={min}
           max={max}
           step={step}
@@ -90,12 +100,15 @@ function Num({
         />
         {unit}
       </span>
-    </label>
+    </div>
   );
 }
 
 const H = ({ children }: { children: React.ReactNode }) => (
-  <div className="mt-2 mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase first:mt-0">{children}</div>
+  <>
+    <Separator className="my-2.5 first:hidden" />
+    <div className="mb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{children}</div>
+  </>
 );
 
 /** The chart's Strategy menu: off, the Working Strategy, or a replay rule set with every option of the Strategy replay page. */
@@ -175,16 +188,18 @@ export function StrategyMenu({ mode, ruleset, rulesets, opts, layers, enabled, o
               </span>
             </div>
             <Num id="o-maxn" label="E9 entries a day (0 = no limit)" value={opts.maxn} min={0} max={MAX_TRADES_PER_DAY} step={1} onChange={(v) => set({ maxn: clampMaxTrades(v ?? 0) })} />
-            <label className="flex items-center justify-between gap-2 py-0.5">
-              <span>E10 next-candle confirmation</span>
-              <select className="h-6 rounded border bg-background px-1" value={opts.conf} onChange={(e) => set({ conf: e.target.value as ConfirmMode })}>
+            <div className="flex items-center justify-between gap-2 py-0.5">
+              <Label htmlFor="o-conf" className="text-xs font-normal">
+                E10 next-candle confirmation
+              </Label>
+              <NativeSelect id="o-conf" size="sm" className="w-40 text-xs" value={opts.conf} onChange={(e) => set({ conf: e.target.value as ConfirmMode })}>
                 {CONFIRM_CHOICES.map(([v, l]) => (
-                  <option key={v} value={v}>
+                  <NativeSelectOption key={v} value={v}>
                     {l}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
-            </label>
+              </NativeSelect>
+            </div>
             <Check id="o-rearm" label="E11 re-arm after a target" checked={opts.rearm} onChange={(v) => set({ rearm: v })} />
 
             <H>Exit</H>
@@ -201,8 +216,10 @@ export function StrategyMenu({ mode, ruleset, rulesets, opts, layers, enabled, o
             <Num id="o-ml" label="X12 max loss (0 = off)" value={opts.ml} min={0} max={MAX_LOSS} step={0.5} unit="pts" onChange={(v) => set({ ml: clampMaxLoss(v ?? 0) })} />
 
             <H>Scalp (separate strategy)</H>
-            <select
-              className="h-7 w-full rounded border bg-background px-1"
+            <NativeSelect
+              size="sm"
+              className="w-full text-xs"
+              aria-label="Scalp preset"
               value={opts.scalp}
               onChange={(e) => {
                 set({ scalp: e.target.value as ScalpId });
@@ -210,13 +227,14 @@ export function StrategyMenu({ mode, ruleset, rulesets, opts, layers, enabled, o
               }}
             >
               {SCALP_IDS.map((id) => (
-                <option key={id} value={id}>
+                <NativeSelectOption key={id} value={id}>
                   {SCALP_NAMES[id]}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
 
-            <div className={cn("mt-2 flex items-center justify-between gap-2 border-t pt-2")}>
+            <Separator className="my-2.5" />
+            <div className="flex items-center justify-between gap-2">
               <span className="truncate text-muted-foreground" title={active}>
                 {active || "Defaults"}
               </span>

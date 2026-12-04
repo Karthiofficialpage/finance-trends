@@ -15,6 +15,8 @@ import {
   TrendingUpIcon,
 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { type Tool, TOOLS } from "@/lib/chart/drawings";
 import { cn } from "@/lib/utils";
 
@@ -74,26 +76,22 @@ type Props = {
 
 /** The left-hand drawing toolbar: pick a tool, then click on the chart. */
 export function DrawingRail({ tool, onTool, magnet, onMagnet, color, colors, onColor, count, onClear }: Props) {
-  const btn = (active: boolean) =>
-    cn(
-      "flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4",
-      active && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
-    );
+  const btn = (active: boolean) => cn("text-muted-foreground [&_svg]:size-4", active && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary");
   const all: { id: Tool; label: string }[] = [{ id: "cursor", label: "Cursor (Esc)" }, ...TOOLS];
   return (
-    <div className="flex w-10 shrink-0 flex-col items-center gap-0.5 rounded-lg border bg-card py-1.5" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
+    <div className="flex w-10 shrink-0 flex-col items-center gap-0.5 rounded-xl bg-card ring-1 ring-foreground/10 py-1.5" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
       {all.map((t) => {
         const Icon = ICONS[t.id];
         return (
-          <button key={t.id} type="button" className={btn(tool === t.id)} onClick={() => onTool(t.id)} title={t.label} aria-label={t.label} aria-pressed={tool === t.id}>
+          <Button key={t.id} size="icon-sm" variant="ghost" className={btn(tool === t.id)} onClick={() => onTool(t.id)} title={t.label} aria-label={t.label} aria-pressed={tool === t.id}>
             <Icon />
-          </button>
+          </Button>
         );
       })}
-      <div className="my-1 h-px w-6 bg-border" />
-      <button type="button" className={btn(magnet)} onClick={onMagnet} title="Magnet: snap to open / high / low / close" aria-label="Magnet" aria-pressed={magnet}>
+      <Separator className="my-1 w-6!" />
+      <Button size="icon-sm" variant="ghost" className={btn(magnet)} onClick={onMagnet} title="Magnet: snap to open / high / low / close" aria-label="Magnet" aria-pressed={magnet}>
         <MagnetIcon />
-      </button>
+      </Button>
       <div className="my-1 flex flex-col items-center gap-1">
         {colors.map((c) => (
           <button
@@ -107,10 +105,10 @@ export function DrawingRail({ tool, onTool, magnet, onMagnet, color, colors, onC
           />
         ))}
       </div>
-      <div className="my-1 h-px w-6 bg-border" />
-      <button type="button" className={btn(false)} onClick={onClear} disabled={!count} title={`Remove all drawings (${count})`} aria-label="Remove all drawings">
+      <Separator className="my-1 w-6!" />
+      <Button size="icon-sm" variant="ghost" className={btn(false)} onClick={onClear} disabled={!count} title={`Remove all drawings (${count})`} aria-label="Remove all drawings">
         <Trash2Icon />
-      </button>
+      </Button>
     </div>
   );
 }

@@ -50,7 +50,50 @@ export type Drawing = { id: string; type: Exclude<Tool, "cursor">; points: Point
 /** Read-only shapes drawn under the drawings (the Working Strategy's day): segments between two times. */
 export type Segment = { from: number; to: number; price: number; to_price?: number; color: string; dash?: boolean; width?: number; label?: string };
 export type Band = { from: number; to: number; top: number; bottom: number; color: string };
-export type Overlay = { segments: Segment[]; bands: Band[] };
+/**
+ * The strategy's grid, drawn like the extension does: a level every `step` points from the starting
+ * line, across the whole visible price range, from the session's first candle to the chart's right edge,
+ * each with its ±`band` range (dashed edges) and a label (+50, −100, START).
+ */
+export type GridOverlay = {
+  from: number;
+  /** last time the grid covers (the session's end); Infinity = to the right edge */
+  to: number;
+  anchor: number;
+  step: number;
+  band: number;
+  startLabel: string;
+  showBands: boolean;
+  colors: { level: string; anchor: string; zone: string; edge: string; text: string };
+};
+/** A trade drawn the way the Strategy replay page draws it. */
+export type OverlayTrade = {
+  n: number;
+  side: "up" | "down";
+  entry_time: number;
+  entry_price: number;
+  level: number;
+  exit_time: number | null;
+  exit_price: number | null;
+  take_profit: number;
+  stop: number;
+  outcome: "target" | "stop" | "eod" | null;
+  points: number | null;
+  tag: string;
+  scalp: boolean;
+};
+/** A pending order from the Advisor: buy / sell on a close past `trigger`, with its target and stop. */
+export type OrderLine = { side: "up" | "down"; from: number; trigger: number; target: number; stop: number; rr: number };
+export type TradeColors = { up: string; down: string; eod: string; fg: string; panel: string; scalp: string; muted: string };
+export type Overlay = {
+  segments: Segment[];
+  bands: Band[];
+  grid?: GridOverlay | null;
+  trades?: OverlayTrade[];
+  orders?: OrderLine[];
+  selected?: number | null;
+  colors?: TradeColors;
+};
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
 const FIB_COLORS = ["#787b86", "#f23645", "#ff9800", "#4caf50", "#089981", "#00bcd4", "#787b86", "#2962ff"];
@@ -144,6 +187,22 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
     return lo + (t - ts[lo]) / (ts[hi] - ts[lo]);
   }
 
+  /**
+   * logical index -> x. The chart only maps whole bar indexes, so a time inside a bar (a 1-minute exit on
+   * a 5-minute chart) is placed between its two neighbours.
+   */
+  xAt(logical: number): number | null {
+    const ts = this.chart?.timeScale();
+    if (!ts || !Number.isFinite(logical)) return null;
+    const lo = Math.floor(logical);
+    const a = ts.logicalToCoordinate(lo as Logical);
+    if (a === null) return null;
+    const f = logical - lo;
+    if (f === 0) return a;
+    const b = ts.logicalToCoordinate((lo + 1) as Logical);
+    return b === null ? a : a + (b - a) * f;
+  }
+
   /** logical index -> bar time (snapped to a bar inside the data) */
   timeOf(logical: number): number {
     const ts = this.times;
@@ -161,7 +220,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
     const ch = this.chart;
     const s = this.series;
     if (!ch || !s) return null;
-    const x = ch.timeScale().logicalToCoordinate(this.logicalOf(pt.time) as Logical);
+    const x = this.xAt(this.logicalOf(pt.time));
     const y = s.priceToCoordinate(pt.price);
     if (x === null || y === null) return null;
     return { x, y };
@@ -232,7 +291,10 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
 
   private draw(target: CanvasRenderingTarget2D) {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
-      this.drawOverlay(ctx);
+      this.drawGrid(ctx, mediaSize.width, mediaSize.height);
+      this.drawOverlay(ctx, mediaSize.width);
+      this.drawOrders(ctx, mediaSize.width);
+      this.drawTrades(ctx, mediaSize.width);
       this.drawCut(ctx, mediaSize.height);
       const all = this.draft ? [...this.drawings, this.draft] : this.drawings;
       for (const d of all) {
@@ -246,7 +308,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
   private drawCut(ctx: CanvasRenderingContext2D, h: number) {
     const ch = this.chart;
     if (this.cutLine === null || !ch) return;
-    const x = ch.timeScale().logicalToCoordinate(this.logicalOf(this.cutLine) as Logical);
+    const x = this.xAt(this.logicalOf(this.cutLine));
     if (x === null) return;
     ctx.save();
     ctx.strokeStyle = "#2962ff";
@@ -263,11 +325,68 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
     this.label(ctx, "✂ Replay from here", x + 6, 16, "#2962ff");
   }
 
-  private drawOverlay(ctx: CanvasRenderingContext2D) {
+  private drawGrid(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    const g = this.overlay.grid;
+    const ch = this.chart;
+    const s = this.series;
+    if (!g || !ch || !s || g.step <= 0) return;
+    const x0 = this.xAt(this.logicalOf(g.from));
+    const left = Math.max(0, x0 ?? 0);
+    const xe = Number.isFinite(g.to) ? this.xAt(this.logicalOf(g.to)) : null;
+    const right = xe === null ? w : Math.min(w, Math.max(left, xe));
+    if (right <= left) return;
+    const top = s.coordinateToPrice(0);
+    const bottom = s.coordinateToPrice(h);
+    if (top === null || bottom === null) return;
+    const hi = Math.max(top, bottom);
+    const lo = Math.min(top, bottom);
+    const k0 = Math.floor((lo - g.band - g.anchor) / g.step);
+    const k1 = Math.ceil((hi + g.band - g.anchor) / g.step);
+    if (k1 - k0 > 400) return; // zoomed far out: too many lines to be useful
+    const line = (y: number) => {
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+      ctx.stroke();
+    };
+    ctx.save();
+    for (let k = k0; k <= k1; k++) {
+      const p = g.anchor + k * g.step;
+      const y = s.priceToCoordinate(p);
+      if (y === null) continue;
+      if (g.showBands && g.band > 0) {
+        const yHi = s.priceToCoordinate(p + g.band);
+        const yLo = s.priceToCoordinate(p - g.band);
+        if (yHi !== null && yLo !== null) {
+          ctx.fillStyle = k === 0 ? "rgba(255,152,0,0.10)" : g.colors.zone;
+          ctx.fillRect(left, yHi, right - left, yLo - yHi);
+          ctx.strokeStyle = g.colors.edge;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 4]);
+          line(yHi);
+          line(yLo);
+        }
+      }
+      ctx.setLineDash(k === 0 ? [] : [6, 4]);
+      ctx.strokeStyle = k === 0 ? g.colors.anchor : g.colors.level;
+      ctx.lineWidth = k === 0 ? 2 : 1;
+      line(y);
+      ctx.setLineDash([]);
+      const text = k === 0 ? `START ${fmt(p)}${g.startLabel ? ` · ${g.startLabel}` : ""}` : `${k > 0 ? "+" : "−"}${Math.abs(k) * g.step}  ${fmt(p)}`;
+      ctx.font = k === 0 ? "600 11px ui-monospace, SFMono-Regular, Menlo, monospace" : "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillStyle = k === 0 ? g.colors.anchor : g.colors.text;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(text, left + 4, y - 3);
+    }
+    ctx.restore();
+  }
+
+  private drawOverlay(ctx: CanvasRenderingContext2D, w: number) {
     const ch = this.chart;
     const s = this.series;
     if (!ch || !s) return;
-    const x = (t: number) => ch.timeScale().logicalToCoordinate(this.logicalOf(t) as Logical);
+    const x = (t: number) => (Number.isFinite(t) ? this.xAt(this.logicalOf(t)) : w);
     for (const b of this.overlay.bands) {
       const x0 = x(b.from);
       const x1 = x(b.to);
@@ -299,6 +418,149 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
         ctx.textBaseline = "bottom";
         ctx.fillText(g.label, x0 + 3, y0 - 2);
       }
+    }
+  }
+
+  private xOf(t: number, w: number): number | null {
+    const ch = this.chart;
+    if (!ch) return null;
+    return Number.isFinite(t) ? this.xAt(this.logicalOf(t)) : w;
+  }
+
+  private drawOrders(ctx: CanvasRenderingContext2D, w: number) {
+    const { orders, colors: c } = this.overlay;
+    const s = this.series;
+    if (!orders?.length || !c || !s) return;
+    for (const o of orders) {
+      const x0 = this.xOf(o.from, w);
+      const yt = s.priceToCoordinate(o.trigger);
+      const yp = s.priceToCoordinate(o.target);
+      const ys = s.priceToCoordinate(o.stop);
+      if (x0 === null || yt === null || yp === null || ys === null) continue;
+      const col = o.side === "up" ? c.up : c.down;
+      const left = Math.max(0, x0 + 6);
+      ctx.save();
+      // the reward zone between trigger and target, the risk zone between trigger and stop
+      ctx.globalAlpha = 0.07;
+      ctx.fillStyle = c.up;
+      ctx.fillRect(left, Math.min(yt, yp), w - left, Math.abs(yp - yt));
+      ctx.fillStyle = c.down;
+      ctx.fillRect(left, Math.min(yt, ys), w - left, Math.abs(ys - yt));
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(left, yt);
+      ctx.lineTo(w, yt);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      ctx.strokeStyle = c.up;
+      ctx.beginPath();
+      ctx.moveTo(left, yp);
+      ctx.lineTo(w, yp);
+      ctx.stroke();
+      ctx.strokeStyle = c.down;
+      ctx.beginPath();
+      ctx.moveTo(left, ys);
+      ctx.lineTo(w, ys);
+      ctx.stroke();
+      ctx.restore();
+      this.label(ctx, `${o.side === "up" ? "BUY ≥" : "SELL ≤"} ${fmt(o.trigger)} · TP ${fmt(o.target)} · SL ${fmt(o.stop)} · R:R ${o.rr.toFixed(1)}`, left + 4, yt + (o.side === "up" ? -10 : 10), col);
+    }
+  }
+
+  private drawTrades(ctx: CanvasRenderingContext2D, w: number) {
+    const { trades, colors: c, selected } = this.overlay;
+    const s = this.series;
+    if (!trades?.length || !c || !s) return;
+    const y = (p: number) => s.priceToCoordinate(p);
+    for (const t of trades) {
+      const xe = this.xOf(t.entry_time, w);
+      const ye = y(t.entry_price);
+      const yl = y(t.level);
+      const yt = y(t.take_profit);
+      if (xe === null || ye === null || yl === null || yt === null) continue;
+      const open = t.exit_time === null;
+      const col = t.scalp ? c.scalp : open ? (t.side === "up" ? c.up : c.down) : t.outcome === "target" ? c.up : t.outcome === "eod" ? c.eod : c.down;
+      const dim = selected !== null && selected !== undefined && selected !== t.n ? 0.25 : 1;
+      const isSel = selected === t.n;
+      ctx.save();
+      ctx.globalAlpha = dim;
+      if (open) {
+        // a running trade: its take-profit and stop run to the right edge
+        const ys = y(t.stop);
+        ctx.strokeStyle = c.up;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(xe, yt);
+        ctx.lineTo(w, yt);
+        ctx.stroke();
+        if (ys !== null) {
+          ctx.strokeStyle = c.down;
+          ctx.beginPath();
+          ctx.moveTo(xe, ys);
+          ctx.lineTo(w, ys);
+          ctx.stroke();
+          this.label(ctx, `SL ${fmt(t.stop)}`, w - 4, ys, c.down, "#fff", "right");
+        }
+        this.label(ctx, `TP ${fmt(t.take_profit)}`, w - 4, yt, c.up, "#fff", "right");
+        ctx.setLineDash([]);
+      } else {
+        const xx = this.xOf(t.exit_time!, w);
+        const yx = y(t.exit_price!);
+        if (xx !== null && yx !== null) {
+          // the take-profit it aimed for, then entry -> exit, then the exit ring
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(xe, yt);
+          ctx.lineTo(Math.max(xx, xe + 6), yt);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineWidth = isSel ? 2.5 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(xe, ye);
+          ctx.lineTo(xx, yx);
+          ctx.stroke();
+          ctx.fillStyle = c.panel;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(xx, yx, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          if (t.points !== null)
+            this.label(ctx, `${t.points >= 0 ? "+" : "−"}${fmt(Math.abs(t.points))}`, xx + 6, yx + (t.side === "up" ? -12 : 12), col);
+        }
+      }
+      // the measured move from the broken level to the trigger close
+      if (!t.scalp) {
+        ctx.strokeStyle = c.fg;
+        ctx.globalAlpha = dim * 0.75;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(xe, yl);
+        ctx.lineTo(xe, ye);
+        const dir = ye > yl ? 1 : -1;
+        ctx.moveTo(xe - 3.5, ye - dir * 5);
+        ctx.lineTo(xe, ye);
+        ctx.lineTo(xe + 3.5, ye - dir * 5);
+        ctx.stroke();
+        ctx.globalAlpha = dim;
+      }
+      ctx.fillStyle = col;
+      ctx.strokeStyle = c.panel;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(xe, ye, isSel ? 7 : 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const off = t.side === "up" ? 1 : -1;
+      this.label(ctx, `#${t.n} ${t.side === "up" ? "BUY" : "SELL"} ${t.tag}`, xe, ye + off * 20, col, "#fff", "center");
+      ctx.restore();
     }
   }
 

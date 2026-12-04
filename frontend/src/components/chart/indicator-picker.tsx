@@ -3,7 +3,14 @@
 import { ActivityIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { CATALOG, DEF, type Instance, label, newInstance } from "@/lib/chart/catalog";
 import { cn } from "@/lib/utils";
@@ -40,16 +47,12 @@ export function IndicatorPicker({ indicators, onChange }: Props) {
         </DialogHeader>
         <div className="grid min-h-0 gap-4 md:grid-cols-[1fr_1.1fr]">
           <div className="flex min-h-0 flex-col gap-2">
-            <label className="flex items-center gap-2 rounded-md border px-2">
-              <SearchIcon className="size-4 text-muted-foreground" />
-              <input
-                className="h-8 flex-1 bg-transparent text-sm outline-none"
-                placeholder="Search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                aria-label="Search indicators"
-              />
-            </label>
+            <InputGroup>
+              <InputGroupAddon>
+                <SearchIcon />
+              </InputGroupAddon>
+              <InputGroupInput placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search indicators" />
+            </InputGroup>
             <div className="max-h-[55vh] overflow-y-auto pr-1">
               {GROUPS.map((g) => {
                 const items = list.filter((d) => d.group === g);
@@ -67,7 +70,11 @@ export function IndicatorPicker({ indicators, onChange }: Props) {
                         <PlusIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                         <span>
                           <span className="text-sm">{d.name}</span>
-                          {d.pane && <span className="ml-1.5 rounded bg-muted px-1 text-[10px] text-muted-foreground">own pane</span>}
+                          {d.pane && (
+                            <Badge variant="secondary" className="ml-1.5 h-4 px-1 text-[10px]">
+                              own pane
+                            </Badge>
+                          )}
                           <span className="block text-xs text-muted-foreground">{d.about}</span>
                         </span>
                       </button>
@@ -84,7 +91,7 @@ export function IndicatorPicker({ indicators, onChange }: Props) {
               {indicators.map((inst) => {
                 const d = DEF[inst.id];
                 return (
-                  <div key={inst.uid} className={cn("mb-2 rounded-md border p-2", inst.hidden && "opacity-60")}>
+                  <Card key={inst.uid} size="sm" className={cn("mb-2 gap-0 px-3", inst.hidden && "opacity-60")}>
                     <div className="flex items-center gap-2">
                       <input
                         type="color"
@@ -94,14 +101,17 @@ export function IndicatorPicker({ indicators, onChange }: Props) {
                         aria-label={`${label(inst)} color`}
                       />
                       <span className="text-sm font-medium">{label(inst)}</span>
-                      <label className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
-                        <input
-                          type="checkbox"
+                      <div className="ml-auto flex items-center gap-1.5">
+                        <Switch
+                          id={`show-${inst.uid}`}
+                          size="sm"
                           checked={!inst.hidden}
-                          onChange={() => onChange(indicators.map((i) => (i.uid === inst.uid ? { ...i, hidden: !i.hidden } : i)))}
+                          onCheckedChange={() => onChange(indicators.map((i) => (i.uid === inst.uid ? { ...i, hidden: !i.hidden } : i)))}
                         />
-                        Show
-                      </label>
+                        <Label htmlFor={`show-${inst.uid}`} className="text-xs font-normal text-muted-foreground">
+                          Show
+                        </Label>
+                      </div>
                       <Button
                         size="icon-xs"
                         variant="ghost"
@@ -114,24 +124,29 @@ export function IndicatorPicker({ indicators, onChange }: Props) {
                     {d.params.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         {d.params.map((p) => (
-                          <label key={p.key} className="flex items-center gap-1 text-xs text-muted-foreground">
-                            {p.label}
+                          <div key={p.key} className="flex items-center gap-1.5">
+                            <Label htmlFor={`${inst.uid}-${p.key}`} className="text-xs font-normal text-muted-foreground">
+                              {p.label}
+                            </Label>
                             {p.options ? (
-                              <select
-                                className="h-6 rounded border bg-background px-1 text-foreground"
+                              <NativeSelect
+                                id={`${inst.uid}-${p.key}`}
+                                size="sm"
+                                className="text-xs capitalize"
                                 value={String(inst.params[p.key])}
                                 onChange={(e) => setParam(inst.uid, p.key, e.target.value)}
                               >
                                 {p.options.map((o) => (
-                                  <option key={o} value={o}>
+                                  <NativeSelectOption key={o} value={o}>
                                     {o}
-                                  </option>
+                                  </NativeSelectOption>
                                 ))}
-                              </select>
+                              </NativeSelect>
                             ) : (
-                              <input
+                              <Input
+                                id={`${inst.uid}-${p.key}`}
                                 type="number"
-                                className="h-6 w-16 rounded border bg-background px-1 text-foreground"
+                                className="h-7 w-[4.5rem] text-xs tabular-nums"
                                 min={p.min}
                                 max={p.max}
                                 step={p.step}
@@ -142,11 +157,11 @@ export function IndicatorPicker({ indicators, onChange }: Props) {
                                 }}
                               />
                             )}
-                          </label>
+                          </div>
                         ))}
                       </div>
                     )}
-                  </div>
+                  </Card>
                 );
               })}
             </div>

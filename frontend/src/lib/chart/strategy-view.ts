@@ -28,6 +28,12 @@ export type ChartStrategy = {
   from: number;
   to: number;
   anchor: number | null;
+  /** where the starting line came from, e.g. "1st candle Low" */
+  anchorSource: string;
+  /** points between levels */
+  grid: number;
+  /** the session's close (15:30 that day): the grid and open trades' lines run to it */
+  sessionEnd: number;
   /** how the starting line was found, and why there is none */
   steps: string[];
   levels: { price: number; start: boolean }[];
@@ -43,6 +49,8 @@ export type ChartStrategy = {
 };
 
 const round = (x: number) => Math.round(x * 100) / 100;
+/** 15:30 IST of the day of `t` (times are IST written as UTC) */
+const closeOf = (t: number) => Math.floor(t / 86_400) * 86_400 + (15 * 60 + 30) * 60;
 
 /** The Working Strategy's day; with `cutEnd`, only what was known when that minute's candle closed. */
 export function fromWorking(d: WorkingDay, cutEnd: number | null): ChartStrategy {
@@ -76,6 +84,9 @@ export function fromWorking(d: WorkingDay, cutEnd: number | null): ChartStrategy
     from: d.bars[0]?.time ?? 0,
     to: bars[bars.length - 1]?.time ?? d.bars[d.bars.length - 1]?.time ?? 0,
     anchor: opening ? (d.setup?.anchor ?? null) : null,
+    anchorSource: d.setup?.uses ? `1st candle ${d.setup.uses === "low" ? "Low" : "High"}` : "",
+    grid: d.params.grid,
+    sessionEnd: closeOf(d.bars[0]?.time ?? 0),
     steps: opening ? [...(d.setup?.steps ?? []), ...(d.note ? [d.note] : [])] : ["Waiting for the two opening candles to close."],
     levels: opening ? d.levels.map((L) => ({ price: L.price, start: L.step === 0 })) : [],
     band: d.params.band,
@@ -155,6 +166,9 @@ export function fromRules(full: DayDetail, name: string, cutEnd: number | null, 
     from: full.bars[0]?.time ?? 0,
     to: end,
     anchor: d.anchor,
+    anchorSource: d.anchor_source ?? "",
+    grid: d.rules.grid,
+    sessionEnd: closeOf(full.bars[0]?.time ?? 0),
     steps: [d.anchor !== null ? `Starting line ${d.anchor.toLocaleString("en-IN", { minimumFractionDigits: 2 })}${d.anchor_source ? ` (${d.anchor_source})` : ""}.` : (d.note ?? "No starting line yet.")],
     levels: d.anchor === null ? [] : d.levels.map((p) => ({ price: p, start: p === d.anchor })),
     band: d.rules.trigger,
