@@ -653,8 +653,8 @@ export function ProChart() {
     const ov: Overlay = { segments: [], bands: [], grid: null };
     const v = view;
     if (v && v.anchor !== null && v.levels.length) {
-      // like the extension: every level across the visible prices, from the session's first candle to
-      // the right edge (to the session's close once later days are on the chart)
+      // like the Strategy page: only the day's own levels, from the session's first candle to the
+      // right edge (to the session's close once later days are on the chart)
       const lastShown = shown[shown.length - 1]?.time ?? 0;
       ov.grid = {
         from: v.from,
@@ -663,7 +663,9 @@ export function ProChart() {
         step: v.grid,
         band: v.band,
         startLabel: v.anchorSource,
+        levels: v.levels.map((L) => L.price),
         showBands: s.layers.bands,
+        labels: s.labels,
         colors: { level: palette.level, anchor: palette.anchor, zone: palette.zone, edge: palette.zoneEdge, text: palette.muted },
       };
     }
@@ -690,18 +692,19 @@ export function ProChart() {
       ov.trades = [...toOverlay(v.trades, false, 1), ...(s.layers.scalp ? toOverlay(v.scalp, true, v.trades.length + 1) : [])];
       if (s.layers.scalp && v.scalpRange) ov.bands.push({ ...v.scalpRange, color: "rgba(156,39,176,0.08)" });
       if (s.layers.skips)
-        for (const k of v.skips) push(k.time, { position: k.side === "up" ? "belowBar" : "aboveBar", shape: "square", color: palette.muted, text: `skip ${k.rule}`, size: 0.5 });
+        for (const k of v.skips) push(k.time, { position: k.side === "up" ? "belowBar" : "aboveBar", shape: "square", color: palette.muted, text: s.labels ? `skip ${k.rule}` : "", size: 0.5 });
     }
     // the Advisor's pending orders: green BUY / red SELL setups from the last candle to the right edge
     if (s.orders && advice.ok && shown.length && (!v || !v.trades.some((t) => t.exit_time === null)))
       ov.orders = advice.scenarios.map((sc) => ({ side: sc.side, from: shown[shown.length - 1].time, trigger: sc.trigger, target: sc.target, stop: sc.stop, rr: sc.rr }));
     ov.selected = selectedTrade;
+    ov.labels = s.labels;
     ov.colors = { up: palette.up, down: palette.down, eod: palette.eod, fg: palette.fg, panel: palette.panel, scalp: palette.scalp, muted: palette.muted };
     list.sort((a, b) => (a.time as number) - (b.time as number));
     mk.setMarkers(list);
     lyr.overlay = ov;
     lyr.update();
-  }, [outputs, view, shown, s.layers, s.orders, advice, selectedTrade, palette, s.type]);
+  }, [outputs, view, shown, s.layers, s.orders, s.labels, advice, selectedTrade, palette, s.type]);
 
   // ---- Bar Replay (TradingView-style): cut the chart at a candle, then play it forward candle by candle
   const cutIndex = (cut: number | null) => {
@@ -1454,6 +1457,15 @@ export function ProChart() {
           title="Draw the Advisor's BUY / SELL setups (trigger, take-profit, stop) on the chart"
         >
           Order lines
+        </Button>
+        <Button
+          size="xs"
+          variant={s.labels ? "secondary" : "ghost"}
+          onClick={() => update({ labels: !s.labels })}
+          aria-pressed={s.labels}
+          title="Show the labels on the order lines, the strategy's levels and its trades"
+        >
+          Labels
         </Button>
         <Button size="xs" variant={s.results ? "secondary" : "ghost"} onClick={() => update({ results: !s.results })} aria-pressed={s.results} title="Trades, month and year results under the chart">
           Results
