@@ -11,10 +11,11 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import { Calendar } from "@/components/ui/calendar";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { dayLabel } from "@/lib/format";
 import { type StrategyOpts, strategyHref } from "@/lib/strategy-url";
+
+import { useReportLoading } from "./loading-indicator";
 
 type Props = {
   ruleset: string;
@@ -34,15 +35,16 @@ export function DayPicker({ ruleset, opts, current, days, prev, next, samples }:
   const href = (d: string) => strategyHref(d, ruleset, opts);
   const router = useRouter();
   const [pending, start] = useTransition();
+  useReportLoading(pending);
   const [open, setOpen] = useState(false);
   const trading = useMemo(() => new Set(days), [days]);
-  const go = (d: string) => start(() => router.push(href(d)));
+  const go = (d: string) => start(() => router.push(href(d), { scroll: false }));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && e.target.closest("input, select, textarea, [role=dialog]")) return;
-      if (e.key === "ArrowLeft" && prev) start(() => router.push(href(prev)));
-      if (e.key === "ArrowRight" && next) start(() => router.push(href(next)));
+      if (e.key === "ArrowLeft" && prev) start(() => router.push(href(prev), { scroll: false }));
+      if (e.key === "ArrowRight" && next) start(() => router.push(href(next), { scroll: false }));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -57,7 +59,7 @@ export function DayPicker({ ruleset, opts, current, days, prev, next, samples }:
             <TooltipTrigger asChild>
               <Button variant="outline" size="icon" asChild={!!prev} disabled={!prev} aria-label="Previous trading day">
                 {prev ? (
-                  <Link href={href(prev)}>
+                  <Link href={href(prev)} scroll={false}>
                     <ChevronLeftIcon />
                   </Link>
                 ) : (
@@ -99,7 +101,7 @@ export function DayPicker({ ruleset, opts, current, days, prev, next, samples }:
             <TooltipTrigger asChild>
               <Button variant="outline" size="icon" asChild={!!next} disabled={!next} aria-label="Next trading day">
                 {next ? (
-                  <Link href={href(next)}>
+                  <Link href={href(next)} scroll={false}>
                     <ChevronRightIcon />
                   </Link>
                 ) : (
@@ -117,7 +119,6 @@ export function DayPicker({ ruleset, opts, current, days, prev, next, samples }:
           <ShuffleIcon />
           Random day
         </Button>
-        {pending && <Spinner className="text-muted-foreground" />}
       </div>
 
       {samples.length > 0 && (
@@ -125,7 +126,7 @@ export function DayPicker({ ruleset, opts, current, days, prev, next, samples }:
           <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Samples</span>
           {samples.map((d) => (
             <Badge key={d} variant={d === current ? "default" : "outline"} asChild>
-              <Link href={href(d)} aria-current={d === current ? "page" : undefined}>
+              <Link href={href(d)} scroll={false} aria-current={d === current ? "page" : undefined}>
                 {dayLabel(d, { year: "numeric" })}
               </Link>
             </Badge>

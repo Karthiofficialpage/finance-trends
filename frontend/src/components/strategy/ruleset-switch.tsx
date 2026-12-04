@@ -12,7 +12,6 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -41,6 +40,7 @@ import {
 import type { Rule, RuleSet } from "@/lib/types";
 
 import { LevelBreakControls } from "./level-break-controls";
+import { useReportLoading } from "./loading-indicator";
 
 type Props = {
   /** the replay day; ignored on the live page, which is always today */
@@ -77,6 +77,7 @@ const MAX_LOSSES = [0, 5, 8, 10, 12, 15, 20, 25, 30];
 export function RulesetSwitch({ day, page = "strategy", current: urlRuleset, rulesets, opts: urlOpts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule, x6Rule, x7Rule, x8Rule, x9Rule, x10Rule, x11Rule, x12Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  useReportLoading(pending);
   // the controls show a change at once, while the page with its results loads; the next change builds on it
   // (not on the URL's settings, which would undo a change made a moment before)
   const [view, setView] = useOptimistic({ rs: urlRuleset, opts: urlOpts });
@@ -85,7 +86,8 @@ export function RulesetSwitch({ day, page = "strategy", current: urlRuleset, rul
   const go = (rs: string, n: StrategyOpts) =>
     start(() => {
       setView({ rs, opts: n });
-      router.push(page === "live" ? liveHref(rs, n) : strategyHref(day, rs, n));
+      // stay where the page is: a settings change should not jump back to the top
+      router.push(page === "live" ? liveHref(rs, n) : strategyHref(day, rs, n), { scroll: false });
     });
 
   // the typed value; applied on Enter / blur so the page does not reload on every keystroke
@@ -422,8 +424,7 @@ export function RulesetSwitch({ day, page = "strategy", current: urlRuleset, rul
           ))}
         </NativeSelect>
       </div>
-      {pending && <Spinner className="text-muted-foreground" />}
-      {page === "strategy" && <LevelBreakControls opts={opts} go={(n) => go(current, n)} pending={pending} />}
+      {page === "strategy" && <LevelBreakControls opts={opts} go={(n) => go(current, n)} />}
     </div>
   );
 }

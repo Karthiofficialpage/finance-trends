@@ -4,7 +4,6 @@ import Link from "next/link";
 
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { DEFAULT_LB, LB_PRESETS, type LbOpts, type StrategyOpts } from "@/lib/strategy-url";
 
@@ -16,18 +15,13 @@ const WATCHES = [0, 15, 30, 45, 60, 90];
 /** The number choices plus the current value, so a value from the URL is always selectable. */
 const withValue = (list: number[], v: number) => [...new Set([...list, v])].sort((a, b) => a - b);
 
-type Props = {
-  opts: StrategyOpts;
-  go: (o: StrategyOpts) => void;
-  /** the page with the new settings is loading */
-  pending?: boolean;
-};
+type Props = { opts: StrategyOpts; go: (o: StrategyOpts) => void };
 
 /**
  * Level Break on the replay page: on/off, a preset, and every rule it has (B2, B4, B5, T1-T4). It is
  * drawn next to the grid, like the scalp; "Only Level Break" hides the grid's trades and alerts.
  */
-export function LevelBreakControls({ opts, go, pending = false }: Props) {
+export function LevelBreakControls({ opts, go }: Props) {
   const lb = opts.lb;
   const set = (p: Partial<LbOpts>) => go({ ...opts, lb: { ...(lb ?? DEFAULT_LB), ...p } });
   const matches = (p: Partial<LbOpts>) => {
@@ -47,12 +41,6 @@ export function LevelBreakControls({ opts, go, pending = false }: Props) {
         <Link href="/level-break" className="text-xs text-muted-foreground underline underline-offset-4">
           rules
         </Link>
-        {pending && (
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-            <Spinner className="size-3" />
-            Updating…
-          </span>
-        )}
       </div>
       {lb && (
         <>
