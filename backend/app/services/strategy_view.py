@@ -9,9 +9,11 @@ from math import ceil, floor
 
 import pandas as pd
 
+from app.ml import level_break as level_break_module
 from app.ml import rulebook as rulebook_module
 from app.ml import scalp as scalp_module
 from app.ml import strategy as strategy_module
+from app.ml import working
 from app.ml.rulebook import RULEBOOK
 from app.ml.scalp import ScalpConfig, opening_range, run_scalp_day
 from app.ml.strategy import (
@@ -40,6 +42,8 @@ from app.schemas.strategy import (
     LabOut,
     LabPresetOut,
     LabScalpOut,
+    LevelBreakDayOut,
+    LevelBreakTradeOut,
     MonthSummary,
     RuleBookOut,
     RuleOut,
@@ -171,6 +175,52 @@ def scalp_day(bars: pd.DataFrame, res: DayResult | None, config: ScalpConfig = S
     )
 
 
+def level_break_day(bars: pd.DataFrame, p: level_break_module.Params) -> LevelBreakDayOut | None:
+    """Level Break on this day, from the Working Strategy's starting line (S1-S3); None without one."""
+    s = working.setup(bars)
+    if s is None or s.anchor is None:
+        return None
+    trades = [
+        LevelBreakTradeOut(
+            side=t.side.value,
+            level=round(t.level, 2),
+            entry_time=_epoch(t.entry_time),
+            entry_price=round(t.entry_price, 2),
+            take_profit=round(t.target, 2),
+            stop=round(t.entry_price - p.stop if t.side.value == "up" else t.entry_price + p.stop, 2)
+            if p.stop
+            else None,
+            exit_time=_epoch(t.exit_time),
+            exit_price=round(t.exit_price, 2),
+            outcome="target" if t.exit_rule == "T1" else "eod" if t.exit_rule == "EOD" else "stop",
+            exit_rule=t.exit_rule,
+            flip=not t.with_break,
+            points=t.points,
+            minutes=int((t.exit_time - t.entry_time).total_seconds() // 60),
+        )
+        for t in level_break_module.run(bars, s.anchor, p)
+    ]
+    params: dict[str, str | float | int | bool] = {
+        "direction": p.direction,
+        "target": p.target if isinstance(p.target, str) else "points",
+        "target_pts": float(p.target) if not isinstance(p.target, str) else 0.0,
+        "after": p.after,
+        "stop": p.stop,
+        "range_stop": p.range_stop,
+        "body_cross": p.body_cross,
+        "same_candle": p.same_candle,
+        "watch": p.watch,
+        "cutoff": p.cutoff,
+        "side": p.side,
+    }
+    return LevelBreakDayOut(
+        anchor=round(s.anchor, 2),
+        params=params,
+        trades=trades,
+        net_points=round(sum(t.points for t in trades), 2),
+    )
+
+
 def day_detail(
     store: BarStore,
     d: date,
@@ -182,6 +232,7 @@ def day_detail(
     fail_wait: bool = False,
     filters: EntryFilters = NO_FILTERS,
     scalp: ScalpConfig = SCALP,
+    level_break: level_break_module.Params | None = None,
 ) -> DayDetail:
     bars = store.bars(d)
     res = _result(store, d, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters)
@@ -279,6 +330,7 @@ def day_detail(
         skipped=skipped,
         zones=zones,
         scalp=scalp_day(bars, res, scalp),
+        level_break=level_break_day(bars, level_break) if level_break else None,
         prev_date=prev_d,
         next_date=next_d,
     )
@@ -338,6 +390,7 @@ def engine_version() -> str:
         inspect.getsource(strategy_module)
         + inspect.getsource(rulebook_module)
         + inspect.getsource(scalp_module)
+        + inspect.getsource(level_break_module)
     )
     return hashlib.sha256(src.encode()).hexdigest()[:12]
 

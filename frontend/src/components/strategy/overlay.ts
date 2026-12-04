@@ -7,7 +7,7 @@ import type {
 } from "lightweight-charts";
 import type { OpenTrade } from "@/lib/replay";
 import type { Gap } from "@/lib/trend-core/fvg";
-import type { ScalpDay, ScalpTrade, Skip, Trade, Zone } from "@/lib/types";
+import type { LevelBreakTrade, ScalpDay, ScalpTrade, Skip, Trade, Zone } from "@/lib/types";
 
 type CanvasRenderingTarget2D = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -24,6 +24,8 @@ export type Palette = {
   down: string;
   eod: string;
   scalp: string;
+  /** Level Break's trades (falls back to the scalp color) */
+  lb?: string;
 };
 
 export type Layers = {
@@ -34,6 +36,13 @@ export type Layers = {
   sr: boolean;
   fvg: boolean;
   scalp: boolean;
+  /** Level Break's trades (on unless set false) */
+  lb?: boolean;
+};
+
+/** A trade with a take-profit and an optional stop: the scalp's and Level Break's, drawn the same way. */
+type BracketTrade = Pick<ScalpTrade, "side" | "entry_time" | "entry_price" | "take_profit" | "exit_time" | "exit_price" | "outcome" | "points"> & {
+  stop: number | null;
 };
 
 export type OverlayState = {
@@ -58,6 +67,11 @@ export type OverlayState = {
   /** replay: a scalp still running at the last closed candle */
   scalpOpen?: ScalpTrade | null;
   selectedScalp: number | null;
+  /** Level Break's trades (replay page, when it is on) */
+  lb?: LevelBreakTrade[] | null;
+  /** replay: a Level Break trade still running at the last closed candle */
+  lbOpen?: LevelBreakTrade | null;
+  selectedLb?: number | null;
   layers: Layers;
   colors: Palette;
 };
@@ -411,6 +425,7 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
 
       if (layers.skips) this.drawSkips(ctx, placed);
       if (layers.scalp) this.drawScalps(ctx, mediaSize.width, placed); // on top: a scalp can share a candle with a skip
+      if (layers.lb !== false) this.drawLevelBreak(ctx, mediaSize.width, placed);
     });
   }
 
@@ -520,18 +535,30 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
 
   /** SC3: each scalp as a diamond at its entry, its take-profit and stop lines, and the path to the exit. */
   private drawScalps(ctx: CanvasRenderingContext2D, W: number, placed: Rect[]) {
-    const {
-      scalp,
-      scalpOpen,
-      selectedScalp,
-      selected,
-      selectedSkip,
-      layers,
-      colors: c,
-    } = this.s;
-    const trades = scalp?.trades ?? [];
-    const anySel =
-      selected !== null || selectedSkip !== null || selectedScalp !== null;
+    const { scalp, scalpOpen, selectedScalp, colors: c } = this.s;
+    this.drawBrackets(ctx, W, placed, scalp?.trades ?? [], scalpOpen ?? null, selectedScalp, c.scalp, "S", "SCALP");
+  }
+
+  /** Level Break (B4, T1-T3): the same marks as a scalp, in its own color, labelled L1, L2, … */
+  private drawLevelBreak(ctx: CanvasRenderingContext2D, W: number, placed: Rect[]) {
+    const { lb, lbOpen, selectedLb, colors: c } = this.s;
+    if (!lb && !lbOpen) return;
+    this.drawBrackets(ctx, W, placed, lb ?? [], lbOpen ?? null, selectedLb ?? null, c.lb ?? c.scalp, "L", "LEVEL BREAK");
+  }
+
+  private drawBrackets(
+    ctx: CanvasRenderingContext2D,
+    W: number,
+    placed: Rect[],
+    trades: BracketTrade[],
+    open: BracketTrade | null,
+    selectedHere: number | null,
+    color: string,
+    prefix: string,
+    name: string,
+  ) {
+    const { selected, selectedSkip, selectedScalp, selectedLb, layers, colors: c } = this.s;
+    const anySel = selected !== null || selectedSkip !== null || selectedScalp !== null || (selectedLb ?? null) !== null;
     const diamond = (x: number, y: number, r: number, fill: string) => {
       ctx.fillStyle = fill;
       ctx.strokeStyle = c.panel;
@@ -545,13 +572,14 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
       ctx.fill();
       ctx.stroke();
     };
-    const bracket = (t: ScalpTrade, xe: number, xEnd: number) => {
+    const bracket = (t: BracketTrade, xe: number, xEnd: number) => {
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 3]);
       for (const [p, col] of [
         [t.take_profit, c.up],
         [t.stop, c.down],
       ] as const) {
+        if (p === null) continue;
         const y = this.y(p);
         if (y === null) continue;
         ctx.strokeStyle = col;
@@ -569,13 +597,13 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
       const ye = this.y(t.entry_price);
       const yx = this.y(t.exit_price);
       if (xe === null || xx === null || ye === null || yx === null) return;
-      const isSel = selectedScalp === i;
+      const isSel = selectedHere === i;
       ctx.globalAlpha = !anySel || isSel ? 1 : 0.22;
       const col =
         t.outcome === "target" ? c.up : t.outcome === "stop" ? c.down : c.eod;
       if (layers.paths) {
         bracket(t, xe, Math.max(xx, xe + 8));
-        ctx.strokeStyle = c.scalp;
+        ctx.strokeStyle = color;
         ctx.lineWidth = isSel ? 2.5 : 1.5;
         ctx.beginPath();
         ctx.moveTo(xe, ye);
@@ -589,26 +617,26 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         ctx.fill();
         ctx.stroke();
       }
-      diamond(xe, ye, isSel ? 8 : 6.5, c.scalp);
+      diamond(xe, ye, isSel ? 8 : 6.5, color);
       if (layers.labels) {
         const sign = t.points >= 0 ? "+" : "−";
         pill(
           ctx,
           placed,
-          `S${i + 1} ${t.side === "up" ? "▲" : "▼"} ${sign}${Math.abs(t.points).toFixed(0)}`,
+          `${prefix}${i + 1} ${t.side === "up" ? "▲" : "▼"} ${sign}${Math.abs(t.points).toFixed(0)}`,
           xe,
           ye,
           t.side === "up" ? 1 : -1,
           c.fg,
           c.panel,
-          c.scalp,
+          color,
         );
       }
       ctx.globalAlpha = 1;
     });
 
-    if (scalpOpen && layers.paths) {
-      const t = scalpOpen;
+    if (open && layers.paths) {
+      const t = open;
       const xe = this.x(t.entry_time);
       const ye = this.y(t.entry_price);
       if (xe === null || ye === null) return;
@@ -616,9 +644,10 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
       ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 4]);
       for (const [p, col, label] of [
-        [t.take_profit, c.up, "SCALP TP"],
-        [t.stop, c.down, "SCALP STOP"],
+        [t.take_profit, c.up, `${name} TP`],
+        [t.stop, c.down, `${name} STOP`],
       ] as const) {
+        if (p === null) continue;
         const y = this.y(p);
         if (y === null) continue;
         ctx.strokeStyle = col;
@@ -635,18 +664,18 @@ export class StrategyOverlay implements ISeriesPrimitive<Time> {
         }
       }
       ctx.setLineDash([]);
-      diamond(xe, ye, 7, c.scalp);
+      diamond(xe, ye, 7, color);
       if (layers.labels) {
         pill(
           ctx,
           placed,
-          `${t.side === "up" ? "▲" : "▼"} OPEN SCALP`,
+          `${t.side === "up" ? "▲" : "▼"} OPEN ${name}`,
           xe,
           ye,
           t.side === "up" ? 1 : -1,
           c.fg,
           c.panel,
-          c.scalp,
+          color,
         );
       }
     }

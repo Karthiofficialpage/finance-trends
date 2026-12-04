@@ -35,7 +35,8 @@ const toTrades = (day: WorkingDay): Trade[] =>
     outcome: t.outcome === "stop" ? "failed" : t.outcome,
     points: t.points,
     minutes: t.minutes,
-    rule: t.rule === "E6" ? (t.flip ? "E6↺" : "E6") : "E1",
+    // Level Break (B4): a bet back toward the level has no "distance past it", so its label names the rule
+    rule: t.rule === "E6" ? (t.flip ? "E6↺" : "E6") : t.rule === "B4" && t.flip ? "B4↺" : "E1",
     take_profit: t.take_profit,
   }));
 

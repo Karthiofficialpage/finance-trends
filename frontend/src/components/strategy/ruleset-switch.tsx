@@ -3,7 +3,7 @@
 import { ArrowRightIcon, InfoIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,8 @@ import {
 } from "@/lib/trend-core/strategy";
 import type { Rule, RuleSet } from "@/lib/types";
 
+import { LevelBreakControls } from "./level-break-controls";
+
 type Props = {
   /** the replay day; ignored on the live page, which is always today */
   day: string;
@@ -72,11 +74,19 @@ const DAILY_LIMITS = [0, 1, 2, 3, 5];
 /** X12 max-loss stops offered in the picker (pts from the entry, 0 = off); the one in the URL is added when not listed. */
 const MAX_LOSSES = [0, 5, 8, 10, 12, 15, 20, 25, 30];
 
-export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule, x6Rule, x7Rule, x8Rule, x9Rule, x10Rule, x11Rule, x12Rule }: Props) {
+export function RulesetSwitch({ day, page = "strategy", current: urlRuleset, rulesets, opts: urlOpts, x5Rule, e4Rule, e5Rule, e6Rule, e7Rule, e8Rule, e9Rule, e10Rule, e11Rule, x6Rule, x7Rule, x8Rule, x9Rule, x10Rule, x11Rule, x12Rule }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  // the controls show a change at once, while the page with its results loads; the next change builds on it
+  // (not on the URL's settings, which would undo a change made a moment before)
+  const [view, setView] = useOptimistic({ rs: urlRuleset, opts: urlOpts });
+  const current = view.rs;
+  const opts = view.opts;
   const go = (rs: string, n: StrategyOpts) =>
-    start(() => router.push(page === "live" ? liveHref(rs, n) : strategyHref(day, rs, n)));
+    start(() => {
+      setView({ rs, opts: n });
+      router.push(page === "live" ? liveHref(rs, n) : strategyHref(day, rs, n));
+    });
 
   // the typed value; applied on Enter / blur so the page does not reload on every keystroke
   const [draft, setDraft] = useState(String(opts.pts));
@@ -413,6 +423,7 @@ export function RulesetSwitch({ day, page = "strategy", current, rulesets, opts,
         </NativeSelect>
       </div>
       {pending && <Spinner className="text-muted-foreground" />}
+      {page === "strategy" && <LevelBreakControls opts={opts} go={(n) => go(current, n)} pending={pending} />}
     </div>
   );
 }

@@ -20,13 +20,14 @@ import {
   type StrategyOpts,
   hasOptsParams,
   optsLabel,
+  parseLb,
   parseOpts,
   parseScalp,
   strategyHref,
 } from "@/lib/strategy-url";
 import { dayLabel, monthLabel, price, signed, tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { DayDetail, DaySummary, MonthSummary, RuleBook, RuleSet } from "@/lib/types";
+import type { DayDetail, DaySummary, LevelBreakLayer, MonthSummary, RuleBook, RuleSet } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Strategy replay · Trend" };
 
@@ -59,14 +60,16 @@ export default function StrategyPage({ searchParams }: PageProps<"/strategy">) {
 }
 
 async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchParams">) {
-  const { day, rules, x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, cx, lf, cb, zc, ws, ml, scalp } = await searchParams;
+  const sp = await searchParams;
+  const { day, rules, x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, cx, lf, cb, zc, ws, ml, scalp } = sp;
   const params = { x5, near, watch, fvg, fw, trend, win, maxn, conf, rearm, qx, cx, lf, cb, zc, ws, ml };
   // a bare /strategy (or /strategy?day=... / ?scalp=...) opens with the strategy adopted in the Strategy lab, if any
   const [adoptedGrid, adoptedScalp] = await Promise.all([getAdopted(), getAdoptedScalp()]);
   const adopted = hasOptsParams({ ...params, rules }) ? null : adoptedGrid;
   // the scalp: the URL's, else the adopted one, else the recommended one
   const scalpId = parseScalp(scalp) ?? adoptedScalp?.id ?? DEFAULT_SCALP;
-  const opts: StrategyOpts = { ...(adopted?.opts ?? parseOpts(params)), scalp: scalpId };
+  // Level Break rides on top of whichever grid shows (adopted or not), like the scalp
+  const opts: StrategyOpts = { ...(adopted?.opts ?? parseOpts(params)), scalp: scalpId, lb: parseLb(sp) };
   let index, book: RuleBook;
   try {
     [index, book] = await Promise.all([getDays(), getRuleBook()]);
@@ -172,8 +175,8 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
           <AlertDescription>{detail.note}</AlertDescription>
         </Alert>
       )}
-      <DayStats detail={detail} />
-      <DayWorkbench detail={detail} />
+      <DayStats detail={detail} levelBreak={opts.lb?.only ? (detail.level_break ?? null) : null} />
+      <DayWorkbench detail={opts.lb?.only ? { ...detail, hide_grid: true } : detail} />
       <Compare
         rulesets={book.rulesets}
         current={ruleset}
@@ -191,8 +194,9 @@ async function Replay({ searchParams }: Pick<PageProps<"/strategy">, "searchPara
   );
 }
 
-function DayStats({ detail }: { detail: DayDetail }) {
-  const s = detail.summary;
+/** The day's numbers: the grid's, or with "Only Level Break" on, Level Break's (T1 is a win, T2-T4 a loss). */
+function DayStats({ detail, levelBreak }: { detail: DayDetail; levelBreak: LevelBreakLayer | null }) {
+  const s = levelBreak ? levelBreakSummary(detail.summary, levelBreak) : detail.summary;
   const combo = s.combo?.map((c) => c[0].toUpperCase() + c.slice(1)).join(" → ") ?? "Doji";
   const skippedSub = Object.entries(s.skipped_by_rule)
     .sort()
@@ -201,7 +205,7 @@ function DayStats({ detail }: { detail: DayDetail }) {
   const stats: { label: string; value: React.ReactNode; sub: string }[] = [
     { label: "Opening", value: combo, sub: detail.anchor_source ?? "no starting line" },
     { label: "Starting line", value: detail.anchor !== null ? price(detail.anchor) : "—", sub: "levels every 50 pts" },
-    { label: "Trades", value: s.trades, sub: `${s.eod} open at close` },
+    { label: levelBreak ? "Level Break trades" : "Trades", value: s.trades, sub: `${s.eod} open at close` },
     {
       label: "Right / Wrong",
       value: (
@@ -233,6 +237,23 @@ function DayStats({ detail }: { detail: DayDetail }) {
       ))}
     </div>
   );
+}
+
+/** Level Break's day in the summary cards' shape (no skipped list: 0). */
+function levelBreakSummary(base: DaySummary, l: LevelBreakLayer): DaySummary {
+  const right = l.trades.filter((t) => t.outcome === "target").length;
+  const wrong = l.trades.filter((t) => t.outcome === "stop").length;
+  return {
+    ...base,
+    trades: l.trades.length,
+    right,
+    wrong,
+    eod: l.trades.length - right - wrong,
+    skipped: 0,
+    skipped_by_rule: {},
+    net_points: l.net_points,
+    win_rate: right + wrong ? right / (right + wrong) : null,
+  };
 }
 
 type Row = Pick<DaySummary, "trades" | "right" | "wrong" | "eod" | "skipped" | "net_points">;

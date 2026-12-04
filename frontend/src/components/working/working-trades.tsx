@@ -30,9 +30,22 @@ export const RESULT = {
   },
 } as const satisfies Record<WorkingTrade["outcome"], { label: string; rule: string; className: string }>;
 
+/** Level Break's exits (T1-T4, day end) by name; the rest are the Working Strategy's. */
+const LEVEL_BREAK_EXITS: Record<string, { label: string; className: string }> = {
+  T1: { label: "Target", className: RESULT.target.className },
+  T2: { label: "Time exit", className: RESULT.stop.className },
+  T3: { label: "Stop loss", className: RESULT.stop.className },
+  T4: { label: "Range stop", className: RESULT.stop.className },
+  EOD: { label: "Day end", className: RESULT.eod.className },
+};
+
 /** How a trade ended, with the max-loss hard stop (X6) told apart from the stop on close (X2). */
-export const resultOf = (t: WorkingTrade): { label: string; rule: string; className: string } =>
-  t.exit_rule === "X6" ? { label: "Max loss", rule: "X6", className: RESULT.stop.className } : RESULT[t.outcome];
+export const resultOf = (t: WorkingTrade): { label: string; rule: string; className: string } => {
+  if (t.exit_rule === "X6") return { label: "Max loss", rule: "X6", className: RESULT.stop.className };
+  const lb = t.rule === "B4" ? LEVEL_BREAK_EXITS[t.exit_rule] : undefined;
+  if (lb) return { ...lb, rule: t.exit_rule === "EOD" ? "T5" : t.exit_rule };
+  return RESULT[t.outcome];
+};
 
 function SideBadge({ side }: { side: Side }) {
   return (
@@ -106,6 +119,18 @@ export function DayResults({ day, selected, onSelect }: Props) {
                   <TableCell>
                     <div className="flex items-center gap-1.5">
                       <SideBadge side={t.side} />
+                      {t.rule === "B4" && t.flip && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Badge variant="secondary" className="cursor-help font-mono">
+                              B4 back
+                            </Badge>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-64">
+                            Against the break: a bet back toward the broken level.
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
                       {t.rule === "E6" && (
                         <Tooltip>
                           <TooltipTrigger asChild>

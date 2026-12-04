@@ -9,7 +9,7 @@ import { type Alert, type AlertFilter, collectAlerts } from "./trend-core/alerts
 import { parseConfirm } from "./strategy-url";
 import { levelsFor, RULESETS, runDay } from "./trend-core/strategy";
 import type { Bar as CoreBar, OpenTrade as CoreOpen } from "./trend-core/types";
-import type { Bar, DayDetail, LiveData, ScalpDay, ScalpTrade, Skip, Trade, Zone } from "./types";
+import type { Bar, DayDetail, LevelBreakLayer, LevelBreakTrade, LiveData, ScalpDay, ScalpTrade, Skip, Trade, Zone } from "./types";
 
 const IST = 19_800;
 
@@ -29,6 +29,8 @@ export type ReplayFrame = {
   open: OpenTrade | null;
   /** a scalp still running at the last closed candle */
   scalpOpen: ScalpTrade | null;
+  /** a Level Break trade still running at the last closed candle */
+  lbOpen: LevelBreakTrade | null;
   /** every alert known at this point (web times); the tracker decides which are new */
   alerts: Alert[];
   /** IST wall-clock time of the last closed candle */
@@ -132,12 +134,19 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter,
   const clock = bars.length ? bars[bars.length - 1].time : null;
   const sc = scalpAt(full.scalp, clock);
   alerts.push(...scalpAlerts(sc.day, sc.open));
+  const lb = levelBreakAt(full.level_break ?? null, clock);
+  alerts.push(...levelBreakAlerts(lb.day, lb.open));
   alerts.sort((a, b) => a.time - b.time);
+  // "Only Level Break": the grid's trade, signal and skip alerts stay quiet (the scalp's and Level Break's stay)
+  const quiet = (a: Alert) =>
+    full.hide_grid && ["entry", "exit", "signal", "skip"].includes(a.kind) && !/^(entry|exit):(lb|scalp):/.test(a.id);
+  const shown = alerts.filter((a) => !quiet(a));
 
   return {
     detail: {
       ...full,
       scalp: sc.day,
+      level_break: lb.day,
       summary: {
         ...full.summary,
         trades: trades.length,
@@ -159,7 +168,8 @@ export function replayFrame(full: DayDetail, count: number, filter: AlertFilter,
     },
     open,
     scalpOpen: sc.open,
-    alerts,
+    lbOpen: lb.open,
+    alerts: shown,
     clock,
     done,
   };
@@ -240,6 +250,79 @@ function scalpAlerts(s: ScalpDay | null, open: ScalpTrade | null): Alert[] {
     });
   }
   if (open) out.push(scalpEntry(open));
+  return out;
+}
+
+/**
+ * Level Break as known at `clock`: the trades that have exited and the one still running. Like the
+ * scalp, a trade only uses candles up to its own exit, so the full-day result cut at the clock is
+ * what a live run would have shown.
+ */
+function levelBreakAt(
+  l: LevelBreakLayer | null,
+  clock: number | null,
+): { day: LevelBreakLayer | null; open: LevelBreakTrade | null } {
+  if (!l || clock === null) return { day: null, open: null };
+  const trades = l.trades.filter((t) => t.exit_time <= clock);
+  const open = l.trades.find((t) => t.entry_time <= clock && t.exit_time > clock) ?? null;
+  const net = Math.round(trades.reduce((a, t) => a + t.points, 0) * 100) / 100;
+  return { day: { ...l, trades, net_points: net }, open };
+}
+
+const LB_EXIT: Record<string, string> = {
+  T1: "reached the target (T1)",
+  T2: "time exit: a close behind the entry (T2)",
+  T3: "hit the stop loss (T3)",
+  T4: "closed back inside the range it left (T4)",
+  EOD: "closed at the end of the day",
+};
+
+function levelBreakEntry(t: LevelBreakTrade): Alert {
+  const up = t.side === "up";
+  return {
+    id: `entry:lb:${t.entry_time}`,
+    kind: "entry",
+    time: t.entry_time,
+    tone: up ? "up" : "down",
+    title: `${up ? "▲ BUY" : "▼ SELL"} Level Break · ${NUM.format(t.entry_price)}`,
+    summary:
+      `NIFTY Level Break: the corridor candle after a break of ${NUM.format(t.level)} closed ${up ? "green" : "red"}` +
+      `${t.flip ? " (back toward the level)" : ""}. ${up ? "Buy" : "Sell"} at ${NUM.format(t.entry_price)}, ` +
+      `target ${NUM.format(t.take_profit)}${t.stop !== null ? `, stop ${NUM.format(t.stop)}` : ""}.`,
+    details: [
+      ["Entry", NUM.format(t.entry_price)],
+      ["Target", NUM.format(t.take_profit)],
+      ["Stop", t.stop !== null ? NUM.format(t.stop) : "Off (time exit / day end)"],
+      ["Broken level", NUM.format(t.level)],
+      ["Strategy", "Level Break (B1-B5, T1-T5)"],
+    ],
+    sticky: true,
+  };
+}
+
+function levelBreakAlerts(l: LevelBreakLayer | null, open: LevelBreakTrade | null): Alert[] {
+  if (!l) return [];
+  const out: Alert[] = [];
+  for (const t of l.trades) {
+    out.push(levelBreakEntry(t));
+    const pts = `${t.points >= 0 ? "+" : "−"}${NUM.format(Math.abs(t.points))} pts`;
+    out.push({
+      id: `exit:lb:${t.entry_time}`,
+      kind: "exit",
+      time: t.exit_time,
+      tone: t.points >= 0 ? "good" : "bad",
+      title: `Level Break ${t.exit_rule === "T1" ? "target" : t.exit_rule === "EOD" ? "closed" : "exit"} · ${pts}`,
+      summary: `NIFTY Level Break ${LB_EXIT[t.exit_rule] ?? "exited"} at ${NUM.format(t.exit_price)}: ${pts}.`,
+      details: [
+        ["Entry", NUM.format(t.entry_price)],
+        ["Exit", NUM.format(t.exit_price)],
+        ["Rule", t.exit_rule === "EOD" ? "T5 day end" : t.exit_rule],
+        ["Result", pts],
+      ],
+      sticky: true,
+    });
+  }
+  if (open) out.push(levelBreakEntry(open));
   return out;
 }
 

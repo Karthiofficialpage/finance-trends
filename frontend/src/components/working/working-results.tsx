@@ -30,6 +30,8 @@ type Props = {
   tab: ResultsTab;
   onTab: (t: ResultsTab) => void;
   goDay: (d: string) => void;
+  /** where the month / 12 months / years tables come from, settings in the query (default: the Working Strategy's) */
+  performanceUrl?: string;
 };
 
 const TABS: { id: ResultsTab; label: string }[] = [
@@ -43,7 +45,7 @@ const pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)}%
 const int = (n: number) => n.toLocaleString("en-IN");
 
 /** How the toolbar's settings did: the selected day's trades, its month by day, 12 months by month, every year. */
-export function ResultsCard({ day, selected, onSelect, tab, onTab, goDay }: Props) {
+export function ResultsCard({ day, selected, onSelect, tab, onTab, goDay, performanceUrl }: Props) {
   // brokerage + slippage, charged on every trade in the month / 12 months / years views (as in the Strategy lab)
   const [cost, setCost] = useState(1);
   const [costDraft, setCostDraft] = useState<string | null>(null);
@@ -124,7 +126,7 @@ export function ResultsCard({ day, selected, onSelect, tab, onTab, goDay }: Prop
           </TabsContent>
           {(["month", "months", "years"] as const).map((v) => (
             <TabsContent key={v} value={v}>
-              {tab === v && <Performance view={v} day={day} cost={cost} onPick={(row) => pick(v, row)} />}
+              {tab === v && <Performance view={v} day={day} cost={cost} url={performanceUrl} onPick={(row) => pick(v, row)} />}
             </TabsContent>
           ))}
         </CardContent>
@@ -137,18 +139,21 @@ function Performance({
   view,
   day,
   cost,
+  url,
   onPick,
 }: {
   view: PerformanceView;
   day: WorkingDay;
   cost: number;
+  url?: string;
   onPick: (r: PeriodRow) => void;
 }) {
   const [data, setData] = useState<WorkingPerformance | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const query = `${workingSearch(day.date, day.params)}&view=${view}&cost=${cost}`;
+  const base = url ?? `/api/working/performance?${workingSearch(day.date, day.params)}`;
+  const query = `${base}&view=${view}&cost=${cost}`;
 
   useEffect(() => {
     abort.current?.abort();
@@ -156,7 +161,7 @@ function Performance({
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/working/performance?${query}`, { signal: ac.signal });
+        const res = await fetch(query, { signal: ac.signal });
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail ?? `Request failed: ${res.status}`);
         setData(body);

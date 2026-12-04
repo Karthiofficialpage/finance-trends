@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { price } from "@/lib/format";
 import type { OpenTrade } from "@/lib/replay";
 import { fairValueGaps } from "@/lib/trend-core/fvg";
-import type { DayDetail, ScalpTrade, Skip, Zone } from "@/lib/types";
+import type { DayDetail, LevelBreakTrade, ScalpTrade, Skip, Zone } from "@/lib/types";
 
 import { CandleCard } from "@/components/candle-state";
 
@@ -52,6 +52,7 @@ export function readPalette(): Palette {
     down: v("--down"),
     eod: v("--eod"),
     scalp: v("--scalp"),
+    lb: v("--lb"),
   };
 }
 
@@ -79,6 +80,9 @@ type Props = {
   /** replay: a scalp still running at the last closed candle */
   scalpOpen?: ScalpTrade | null;
   selectedScalp?: number | null;
+  /** replay: a Level Break trade still running at the last closed candle */
+  lbOpen?: LevelBreakTrade | null;
+  selectedLb?: number | null;
   skips: Skip[];
   zones: Zone[];
   selected: number | null;
@@ -93,6 +97,8 @@ export function StrategyChart({
   open = null,
   scalpOpen = null,
   selectedScalp = null,
+  lbOpen = null,
+  selectedLb = null,
   skips,
   zones,
   selected,
@@ -248,6 +254,7 @@ export function StrategyChart({
       trigger: detail.rules.trigger,
       trades: detail.trades,
       scalp: detail.scalp,
+      lb: detail.level_break?.trades ?? null,
       gaps: fairValueGaps(
         b,
         detail.rules.fair_value_gap
@@ -265,8 +272,8 @@ export function StrategyChart({
   }, [detail]);
 
   useEffect(() => {
-    overlay.current?.update({ selected, selectedSkip, layers, skips, zones, open, scalpOpen, selectedScalp });
-  }, [selected, selectedSkip, layers, skips, zones, open, scalpOpen, selectedScalp]);
+    overlay.current?.update({ selected, selectedSkip, layers, skips, zones, open, scalpOpen, selectedScalp, lbOpen, selectedLb });
+  }, [selected, selectedSkip, layers, skips, zones, open, scalpOpen, selectedScalp, lbOpen, selectedLb]);
 
   // zoom when the list asks for it
   useEffect(() => {

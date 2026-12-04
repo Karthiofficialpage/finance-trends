@@ -34,6 +34,7 @@
   --down: oklch(0.6 0.21 25);
   --eod: oklch(0.6 0 0);
   --scalp: oklch(0.58 0.16 250);
+  --lb: oklch(0.56 0.2 305);
   --level: oklch(0.7 0.14 75);
   --anchor: oklch(0.62 0.16 60);
   --zone: oklch(0.62 0.17 255 / 7%);
@@ -87,6 +88,7 @@
   --color-down: var(--down);
   --color-eod: var(--eod);
   --color-scalp: var(--scalp);
+  --color-lb: var(--lb);
   --color-level: var(--level);
   --color-anchor: var(--anchor);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -135,6 +137,7 @@
   --down: oklch(0.68 0.2 25);
   --eod: oklch(0.65 0 0);
   --scalp: oklch(0.72 0.14 240);
+  --lb: oklch(0.72 0.17 305);
   --level: oklch(0.78 0.13 85);
   --anchor: oklch(0.84 0.15 85);
   --zone: oklch(0.7 0.14 255 / 9%);

@@ -39,7 +39,132 @@ export type StrategyOpts = {
   ws: boolean; // X11 a wick reaching the wrong line exits at the close
   ml: number; // X12 a resting stop order this many pts from the entry (0 = off)
   scalp: ScalpId; // the scalp preset the replay page shows next to the grid
+  lb: LbOpts | null; // Level Break drawn next to the grid (null = off)
 };
+
+/** Level Break's settings on the replay page (backend `app.ml.level_break`, rules B1-B5 and T1-T5). */
+export type LbOpts = {
+  direction: "color" | "fade" | "break"; // B4: side from the corridor candle's color, back to the level, or the break's way
+  target: "level" | "edge" | "points"; // T1
+  pts: number; // T1 when target is "points"
+  after: number; // T2 time exit from this candle on (0 = off)
+  stop: number; // T3 stop loss in points (0 = off)
+  rs: boolean; // T4 range stop
+  body: boolean; // B2 the break candle's body crosses the range line
+  same: boolean; // B2 the touching candle may itself be the break
+  watch: number; // B5 minutes with no entries
+  cutoff: boolean; // B5 no entries from 15:00
+  side: "both" | "up" | "down";
+  only: boolean; // hide the grid's trades and alerts, so only Level Break shows
+};
+
+/** Level Break as first written: corridor candle's color, next level, 5-candle time exit, no stop. */
+export const DEFAULT_LB: LbOpts = {
+  direction: "color",
+  target: "level",
+  pts: 20,
+  after: 5,
+  stop: 0,
+  rs: false,
+  body: true,
+  same: false,
+  watch: 30,
+  cutoff: true,
+  side: "both",
+  only: false,
+};
+
+/** The Level Break set-ups from the backtest, one pick each (the Level Break page's presets). */
+export const LB_PRESETS: { id: string; label: string; lb: Partial<LbOpts> }[] = [
+  { id: "rules", label: "Your rules", lb: {} },
+  { id: "stop20", label: "+ 20-pt stop", lb: { stop: 20 } },
+  { id: "fade", label: "Fade +8 / −20", lb: { direction: "fade", target: "points", pts: 8, stop: 20, after: 0 } },
+  { id: "wide", label: "Color +10 / −40", lb: { target: "points", pts: 10, stop: 40, after: 0, watch: 60 } },
+  { id: "break30", label: "Break, level / −30", lb: { direction: "break", target: "level", stop: 30, after: 0 } },
+];
+
+const LB_DIRECTIONS = ["color", "fade", "break"] as const;
+const LB_TARGETS = ["level", "edge", "points"] as const;
+const LB_SIDES = ["both", "up", "down"] as const;
+
+const bounded = (v: unknown, lo: number, hi: number, fallback: number, step = 1) => {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n / step) * step)) : fallback;
+};
+const oneOf = <T extends string>(v: unknown, all: readonly T[], fallback: T): T =>
+  all.includes(v as T) ? (v as T) : fallback;
+
+/** The replay page's Level Break URL params. */
+export type LbParams = {
+  lb?: unknown;
+  lb_direction?: unknown;
+  lb_target?: unknown;
+  lb_target_pts?: unknown;
+  lb_after?: unknown;
+  lb_stop?: unknown;
+  lb_range_stop?: unknown;
+  lb_body_cross?: unknown;
+  lb_same_candle?: unknown;
+  lb_watch?: unknown;
+  lb_cutoff?: unknown;
+  lb_side?: unknown;
+  lb_only?: unknown;
+};
+
+/** Level Break from the URL: `lb=on` turns it on; anything missing is the default. */
+export function parseLb(p: LbParams): LbOpts | null {
+  if (p.lb !== "on") return null;
+  const D = DEFAULT_LB;
+  return {
+    direction: oneOf(p.lb_direction, LB_DIRECTIONS, D.direction),
+    target: oneOf(p.lb_target, LB_TARGETS, D.target),
+    pts: bounded(p.lb_target_pts, 1, 100, D.pts, 0.5),
+    after: bounded(p.lb_after, 0, 60, D.after),
+    stop: bounded(p.lb_stop, 0, 100, D.stop, 0.5),
+    rs: p.lb_range_stop === "on",
+    body: p.lb_body_cross !== "off",
+    same: p.lb_same_candle === "on",
+    watch: bounded(p.lb_watch, 0, 180, D.watch),
+    cutoff: p.lb_cutoff !== "off",
+    side: oneOf(p.lb_side, LB_SIDES, D.side),
+    only: p.lb_only === "on",
+  };
+}
+
+/** Level Break's part of the replay page URL (only what differs from the defaults). */
+function setLbParams(q: URLSearchParams, lb: LbOpts | null) {
+  if (!lb) return;
+  const D = DEFAULT_LB;
+  q.set("lb", "on");
+  if (lb.direction !== D.direction) q.set("lb_direction", lb.direction);
+  if (lb.target !== D.target) q.set("lb_target", lb.target);
+  if (lb.target === "points") q.set("lb_target_pts", String(lb.pts));
+  if (lb.after !== D.after) q.set("lb_after", String(lb.after));
+  if (lb.stop !== D.stop) q.set("lb_stop", String(lb.stop));
+  if (lb.rs) q.set("lb_range_stop", "on");
+  if (!lb.body) q.set("lb_body_cross", "off");
+  if (lb.same) q.set("lb_same_candle", "on");
+  if (lb.watch !== D.watch) q.set("lb_watch", String(lb.watch));
+  if (!lb.cutoff) q.set("lb_cutoff", "off");
+  if (lb.side !== D.side) q.set("lb_side", lb.side);
+  if (lb.only) q.set("lb_only", "on");
+}
+
+/** The API query for Level Break on GET /strategy/days/{day} ("" when it is off). */
+export const lbQuery = (o: StrategyOpts) =>
+  o.lb
+    ? `&lb=true&lb_direction=${o.lb.direction}&lb_target=${o.lb.target}&lb_target_pts=${o.lb.pts}&lb_after=${o.lb.after}` +
+      `&lb_stop=${o.lb.stop}&lb_range_stop=${o.lb.rs}&lb_body_cross=${o.lb.body}&lb_same_candle=${o.lb.same}` +
+      `&lb_watch=${o.lb.watch}&lb_cutoff=${o.lb.cutoff}&lb_side=${o.lb.side}`
+    : "";
+
+/** Short label, e.g. "Level Break: color, next level, T2 5, stop 20". */
+export const lbLabel = (lb: LbOpts | null) =>
+  lb
+    ? `Level Break: ${lb.direction === "color" ? "candle color" : lb.direction === "fade" ? "back to level" : "with break"}, ${
+        lb.target === "points" ? `+${lb.pts}` : lb.target === "level" ? "next level" : "range edge"
+      }${lb.after ? `, time exit ${lb.after}` : ""}${lb.stop ? `, stop ${lb.stop}` : ""}${lb.rs ? ", range stop" : ""}`
+    : "";
 
 /** The lab's scalp presets (backend `app.services.lab.SCALPS`); the replay page shows one of them. */
 export const SCALP_IDS = ["late-orb", "late-orb-20-10", "late-orb-no-guard", "early-orb"] as const;
@@ -78,6 +203,7 @@ export const DEFAULT_OPTS: StrategyOpts = {
   ws: false,
   ml: 0,
   scalp: DEFAULT_SCALP,
+  lb: null,
 };
 
 /** The E7-E10 part of the options, as the strategy engine takes them. */
@@ -171,9 +297,9 @@ export type OptsParams = {
   ws?: unknown;
   ml?: unknown;
   scalp?: unknown;
-};
+} & LbParams;
 
-/** Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>`, `conf=same|follow`, `rearm=on`, `qx=on`, `cx=on`, `lf=on`, `cb=off`, `zc=on`, `ws=on`, `ml=<pts>` and `scalp=<id>`. */
+/** Also reads Level Break's `lb=on` and `lb_*` params (see parseLb). Reads `x5=off`, `near=<pts>`, `watch=<min>`, `fvg=on`, `fw=on`, `trend=on`, `win=<min>-<max>`, `maxn=<n>`, `conf=same|follow`, `rearm=on`, `qx=on`, `cx=on`, `lf=on`, `cb=off`, `zc=on`, `ws=on`, `ml=<pts>` and `scalp=<id>`. */
 export function parseOpts(p: OptsParams): StrategyOpts {
   const [emin, emax] = parseWindow(p.win);
   return {
@@ -196,6 +322,7 @@ export function parseOpts(p: OptsParams): StrategyOpts {
     ws: p.ws === "on",
     ml: clampMaxLoss(num(p.ml, 0)),
     scalp: parseScalp(p.scalp) ?? DEFAULT_SCALP,
+    lb: parseLb(p),
   };
 }
 
@@ -204,7 +331,7 @@ export function parseOpts(p: OptsParams): StrategyOpts {
  * `scalp` is left out: it picks the scalp only, so the adopted grid stays.
  */
 export const hasOptsParams = (p: OptsParams & { rules?: unknown }) =>
-  Object.entries(p).some(([k, v]) => k !== "scalp" && v !== undefined);
+  Object.entries(p).some(([k, v]) => k !== "scalp" && !k.startsWith("lb") && v !== undefined);
 
 /** Replay page URL. Only values that differ from the defaults (X5 on at 2 pts, E4 30 min, E5-E9 off) go in the URL. */
 export function strategyHref(day: string | null, ruleset: string, opts: StrategyOpts = DEFAULT_OPTS) {
@@ -229,6 +356,7 @@ export function strategyHref(day: string | null, ruleset: string, opts: Strategy
   if (opts.ws) q.set("ws", "on");
   if (opts.ml > 0) q.set("ml", String(opts.ml));
   if (opts.scalp !== DEFAULT_SCALP) q.set("scalp", opts.scalp);
+  setLbParams(q, opts.lb);
   return `/strategy?${q}` as const;
 }
 
@@ -310,6 +438,7 @@ export const labOpts = (c: LabConfig): StrategyOpts => ({
   ws: c.wick_stop ?? false,
   ml: c.max_loss ?? 0,
   scalp: DEFAULT_SCALP,
+  lb: null,
 });
 
 /**

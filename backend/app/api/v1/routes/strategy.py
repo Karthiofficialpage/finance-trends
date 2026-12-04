@@ -6,6 +6,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.config import get_settings
+from app.ml import level_break as lb_module
 from app.ml.scalp import ScalpConfig
 from app.ml.strategy import (
     DEFAULT_RULESET,
@@ -190,6 +191,40 @@ def get_scalp(
 Scalp = Annotated[ScalpConfig, Depends(get_scalp)]
 
 
+def get_level_break(
+    lb: Annotated[bool, Query(description="Draw Level Break (B1-B5, T1-T5) next to the grid")] = False,
+    lb_direction: Annotated[Literal["color", "fade", "break"], Query(description="B4: side from")] = "color",
+    lb_target: Annotated[Literal["level", "edge", "points"], Query(description="T1: target")] = "level",
+    lb_target_pts: Annotated[float, Query(gt=0, le=lb_module.MAX_TARGET_PTS)] = 20.0,
+    lb_after: Annotated[int, Query(ge=0, le=lb_module.MAX_AFTER, description="T2 (0 = off)")] = 5,
+    lb_stop: Annotated[float, Query(ge=0, le=lb_module.MAX_STOP, description="T3 (0 = off)")] = 0.0,
+    lb_range_stop: Annotated[bool, Query(description="T4")] = False,
+    lb_body_cross: Annotated[bool, Query(description="B2")] = True,
+    lb_same_candle: Annotated[bool, Query(description="B2")] = False,
+    lb_watch: Annotated[int, Query(ge=0, le=180, description="B5: minutes with no entries")] = 30,
+    lb_cutoff: Annotated[bool, Query(description="B5: no entries from 15:00")] = True,
+    lb_side: Annotated[Literal["both", "up", "down"], Query()] = "both",
+) -> lb_module.Params | None:
+    """Level Break's settings for the replay page (off unless `lb=true`)."""
+    if not lb:
+        return None
+    return lb_module.Params(
+        watch=lb_watch,
+        cutoff=lb_cutoff,
+        side=lb_side,
+        body_cross=lb_body_cross,
+        same_candle=lb_same_candle,
+        direction=lb_direction,
+        target=lb_target_pts if lb_target == "points" else lb_target,
+        after=lb_after,
+        stop=lb_stop,
+        range_stop=lb_range_stop,
+    )
+
+
+LevelBreak = Annotated[lb_module.Params | None, Depends(get_level_break)]
+
+
 @router.get("/rules", response_model=RuleBookOut)
 def get_rules() -> RuleBookOut:
     return rulebook()
@@ -215,10 +250,13 @@ def get_day(
     fail_wait: FailWait = False,
     filters: Filters = EntryFilters(),  # noqa: B008
     scalp: Scalp = ScalpConfig(),  # noqa: B008
+    level_break: LevelBreak = None,
 ) -> DayDetail:
     if not store.has(day):
         raise HTTPException(status_code=404, detail=f"No trading data for {day}")
-    return day_detail(store, day, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters, scalp)
+    return day_detail(
+        store, day, ruleset, tolerance, near_miss, watch, fvg, fail_wait, filters, scalp, level_break
+    )
 
 
 @router.get("/months/{month}", response_model=MonthSummary)
